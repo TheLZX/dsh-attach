@@ -92,6 +92,54 @@ test('parses --models and validates its combinations', () => {
   usageError(['--models', '--jsonl'], /--jsonl requires --exec/u);
 });
 
+test('parses --acp and its compatible options', () => {
+  const options = parsed([
+    '--acp',
+    '--ssh', 'host',
+    '--ssh-opt', '-v',
+    '--remote-bin', '~/bin/dsh-attach',
+    '--profile', 'desktop',
+    '--endpoint', '~/endpoint.json',
+    '--cache-root', '@session',
+    '--permission', 'workspace-write',
+    '--model', 'p/m',
+    '--allow-dir', '~/shared',
+    '--no-wait-subagents',
+  ]);
+  assert.equal(options.acp, true);
+  assert.equal(options.ssh, 'host');
+  assert.deepEqual(options.sshOpts, ['-v']);
+  assert.equal(options.profile, 'desktop');
+  assert.equal(options.cacheRoot, '@session');
+  assert.equal(options.permission, 'workspace-write');
+  assert.equal(options.model, 'p/m');
+  assert.deepEqual(options.allowDirs.length, 1);
+  assert.equal(options.allowDirs[0], '~/shared', 'remote allow-dirs are not expanded locally');
+  assert.equal(options.waitSubagents, false);
+  assert.equal(parseArgs(['-v']).version, true);
+});
+
+test('validates --acp mutual exclusions', () => {
+  usageError(['--acp', '--exec', '-p', 'x'], /--acp cannot be combined with --exec/u);
+  usageError(['--acp', '--list'], /--acp cannot be combined with --list/u);
+  usageError(['--acp', '--models'], /--acp cannot be combined with --models/u);
+  usageError(['--acp', '--stdio-proxy'], /--acp cannot be combined with --stdio-proxy/u);
+  usageError(['--acp', '--hot'], /--acp cannot be combined with --hot/u);
+  usageError(['--acp', '--preview', 's1'], /--acp cannot be combined with --preview/u);
+  usageError(['--acp', '--new'], /--acp cannot be combined with --new/u);
+  usageError(['--acp', '--session', 's1'], /--acp cannot be combined with --session/u);
+  usageError(['--acp', '-p', 'x'], /--acp cannot be combined with --prompt/u);
+});
+
+test('keeps exec-only options unavailable to --acp', () => {
+  usageError(['--acp', '--approvals', 'host'], /--approvals is not available with --acp/u);
+  usageError(['--acp', '--exec-timeout', '5'], /--exec-timeout is not available with --acp/u);
+  usageError(['--acp', '--preset', 'minimal'], /--preset is not available with --acp/u);
+  usageError(['--acp', '--title', 't'], /--title is not available with --acp/u);
+  usageError(['--acp', '-o', 'out.md'], /--output is not available with --acp/u);
+  usageError(['--acp', '--json'], /--json requires --exec or --list/u);
+});
+
 test('rejects every exec-only flag outside --exec', () => {
   const cases = [
     [['--jsonl'], /--jsonl requires --exec/u],

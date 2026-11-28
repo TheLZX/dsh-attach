@@ -108,15 +108,16 @@ The TUI needs a TTY; use `--list` or `--exec` in scripts.
 | `--all` | Include subagent sessions in `--list`. |
 | `--models` | Print the Host's available `provider/model` entries and exit; mutually exclusive with `--exec`, `--list`, preview, `--hot`, and `--stdio-proxy`. |
 | `--exec` | Run one prompt without a TUI and print the final answer; reads stdin when `--prompt` and `--prompt-file` are omitted. |
+| `--acp` | Serve Agent Client Protocol (ACP) v1 on stdin/stdout for an ACP-compatible editor; mutually exclusive with `--exec`, `--list`, `--models`, `--stdio-proxy`, and `--hot`. |
 | `--json` | With `--exec`, print one JSON result object; with `--list`, print one JSON object of full session summaries; with `--models`, print the model catalog. |
 | `--jsonl` | With `--exec`, stream newline-delimited progress events (`session.started`, `text.delta`, `reasoning.delta`, `tool.call`, `tool.result`, `interaction`, `turn.end`, `error`). |
 | `--approvals <deny\|host>` | With `--exec`, reject approvals (default) or delegate them to DSH Web. |
 | `--approval-rules <file\|@default>` | With `--exec`, load scoped rules (TOML/JSONC); `@default` reads the TUI's auto-approve policy. |
 | `--approve` | With `--exec`, allow every approval (dangerous). |
 | `--exec-timeout <seconds>` | Cancel a stalled exec; default 1800, `0` waits forever. |
-| `--allow-dir <path>` | With `--exec`, register a writable root; repeatable, `~` expanded. |
-| `--permission <preset>` | With `--exec`, apply `read-only`, `workspace-write`, `danger-full-access`, or `auto` before the prompt. |
-| `--model <provider/model>` | With `--exec`, select the provider/model before the prompt. |
+| `--allow-dir <path>` | With `--exec` or `--acp`, register a writable root; repeatable, `~` expanded. |
+| `--permission <preset>` | With `--exec` or `--acp`, apply `read-only`, `workspace-write`, `danger-full-access`, or `auto`. |
+| `--model <provider/model>` | With `--exec` or `--acp`, select the provider/model. |
 | `--preset <id>` | With `--exec`, create the new Session with this agent preset; incompatible with `--session`. |
 | `--title <text>` | With `--exec`, rename the Session before the prompt. |
 | `--endpoint <file>` | Use a specific endpoint descriptor. |

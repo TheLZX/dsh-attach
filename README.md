@@ -37,6 +37,8 @@ dsh-attach --ssh user@host --exec -p "run the tests"
 dsh-attach remote add win --ssh user@localhost --ssh-opt -p2233
 dsh-attach --remote win                    # same host via a named alias
 dsh-attach --ssh win                       # alias names also work with --ssh
+dsh-attach --acp                           # ACP v1 server for an editor
+dsh-attach-acp --ssh user@host             # same, standalone executable
 ```
 
 Windows: run from Windows Terminal/ConPTY and use:
@@ -79,6 +81,28 @@ custom flags: `DSH_ATTACH_REMOTE`, `DSH_ATTACH_SSH`, `DSH_ATTACH_PROFILE`,
 such as `sonnet` fall back to the DSH default model. See
 [Usage](docs/usage.md#multica-integration) for details.
 
+### Agent Client Protocol (ACP)
+
+`dsh-attach --acp` (or the standalone `dsh-attach-acp`) serves
+[Agent Client Protocol](https://agentclientprotocol.com) v1 over
+newline-delimited JSON-RPC 2.0 on stdin/stdout. An ACP-compatible editor such as
+Zed, JetBrains, Neovim, or Emacs can then open, resume, list, prompt, and cancel
+live local or remote DSH Sessions.
+
+```sh
+dsh-attach --acp
+dsh-attach-acp --ssh user@host
+dsh-attach-acp --remote win --permission workspace-write --allow-dir ~/shared
+```
+
+Every ACP session owns its own long-lived attach connection, so `Always allow
+in this session` rules and writable roots persist across turns. Diagnostics go
+to stderr and `client.log`; stdout carries protocol frames only. DSH still owns
+tool execution, the sandbox, and MCP: client-supplied `mcpServers` are ignored
+with a warning, and the adapter implements no client-side `fs`/`terminal`
+methods. See [Usage](docs/usage.md#agent-client-protocol-acp) for Zed, remote,
+and generic-client examples.
+
 ## Features
 
 - **Sessions**: list, resume, create, fork, archive/unarchive, pin/unpin, presets.
@@ -108,6 +132,11 @@ such as `sonnet` fall back to the DSH default model. See
 - **Claude/Multica adapter**: `dsh-attach-claude` speaks Claude Code's
   `--print`/`stream-json` protocol and drives the same `runExec` path, so a
   Claude-compatible orchestrator can use DSH as its runtime.
+- **ACP adapter**: `dsh-attach --acp` and `dsh-attach-acp` speak Agent Client
+  Protocol v1 on stdin/stdout, so Zed/JetBrains/Neovim/Emacs can drive local or
+  remote DSH Sessions with streaming updates, tool calls, approvals, modes,
+  models, session load/resume/list, and cancellation. No client-side fs or
+  terminal; Host-configured MCP servers only.
 - **Remote SSH**: `--ssh <target>` attaches through a remote `--stdio-proxy`
   with no Host TCP listener; `--remote-bin` and repeatable `--ssh-opt` tune the
   hop, and `--exec`/`--list` use non-interactive SSH batch mode. Named aliases

@@ -26,6 +26,7 @@
   },
   "bin": {
     "dsh-attach": "./bin/dsh-attach.js",
+    "dsh-attach-acp": "./bin/dsh-attach-acp.js",
     "dsh-attach-claude": "./bin/dsh-attach-claude.js"
   },
   "files": [

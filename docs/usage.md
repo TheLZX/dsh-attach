@@ -245,6 +245,105 @@ Environment overrides target a Host without adding non-Claude flags:
 `--version` prints `2.1.0 (dsh-attach-claude <dsh-attach version>)` so a
 Claude health check can probe the adapter without starting a Host.
 
+## Agent Client Protocol (ACP)
+
+`dsh-attach --acp` serves [Agent Client Protocol](https://agentclientprotocol.com)
+v1 as newline-delimited JSON-RPC 2.0 on stdin/stdout. `dsh-attach-acp` is the
+same adapter as a standalone executable, with `DSH_ATTACH_*` environment
+overrides. An ACP-compatible editor (Zed, JetBrains, Neovim, Emacs, or any
+generic ACP client) can list, create, load, resume, prompt, and cancel live
+local or remote DSH Sessions.
+
+```sh
+dsh-attach --acp                       # local Host; starts it when needed
+dsh-attach --acp --ssh user@host       # remote Host through the SSH stdio proxy
+dsh-attach-acp --remote win            # named remote alias
+dsh-attach-acp --permission workspace-write --allow-dir ~/shared
+```
+
+stdout carries only protocol frames. Diagnostics go to stderr and the lifecycle
+log (`--log <file|off>`, default `$DSH_HOME/dsh-attach/client.log`); prompt text
+and tokens are never logged.
+
+### Zed
+
+Add an external agent in `~/.config/zed/settings.json` (macOS:
+`~/Library/Application Support/Zed/settings.json`):
+
+```json
+{
+  "agent_servers": {
+    "DeepSeek Harness": {
+      "type": "custom",
+      "command": "dsh-attach-acp",
+      "args": []
+    }
+  }
+}
+```
+
+For a remote Host, pass the SSH target (or a `--remote` alias) in `args`:
+
+```json
+{
+  "agent_servers": {
+    "DeepSeek Harness (remote)": {
+      "type": "custom",
+      "command": "dsh-attach-acp",
+      "args": ["--ssh", "user@host"],
+      "env": {}
+    }
+  }
+}
+```
+
+The same configuration works with `"command": "dsh-attach"` and
+`"args": ["--acp", "--ssh", "user@host"]` when the main CLI is on `PATH`.
+
+### Generic ACP client
+
+Spawn `dsh-attach-acp` (or `dsh-attach --acp`) as a child process and exchange
+one JSON object per line. The agent speaks ACP v1:
+
+- `initialize` → protocol version, `loadSession`, image/embedded-context prompt
+  capabilities, `session/list`, `session/resume`, and
+  `agentInfo: { name: "dsh-attach", version: "..." }`.
+- `session/new`, `session/load`, `session/resume`, `session/list`,
+  `session/set_mode`, `session/set_model`, `session/prompt`, and the
+  `session/cancel` notification.
+- `session/update` notifications stream `agent_message_chunk`,
+  `agent_thought_chunk`, `tool_call`, `tool_call_update`, and
+  `current_mode_update`.
+- Approvals arrive as `session/request_permission` requests with
+  `allow_once`, `allow_always`, and `reject_once` options. `allow_always`
+  mirrors a narrow session rule to the Host when it supports
+  `approval.session-allow`, then allows the call. DSH questions have no ACP
+  equivalent, so the adapter cancels them cleanly.
+
+`session/new`, `session/load`, and `session/resume` return DSH's four modes
+(`read-only`, `workspace-write`, `danger-full-access`, `auto`); the model state
+is included when the Host exposes `model.catalog`. `session/load` replays the
+Session snapshot as `session/update` notifications before returning;
+`session/resume` skips that replay. Each ACP session owns its own long-lived
+attach connection, so connection-scoped grants survive across turns in that
+session and multiple sessions can run concurrently.
+
+Configured `--permission`, `--model`, `--allow-dir`, and `--cache-root` apply
+when a session is opened. By default a turn waits for running background
+subagents to finish (like `--exec`); `--no-wait-subagents` finishes on the
+parent's `turn/end` instead. `session/cancel` aborts that wait immediately.
+
+Execution stays on the DSH Host: the adapter implements no client-side `fs` or
+`terminal` methods. Client-supplied `mcpServers` on `session/new`,
+`session/load`, or `session/resume` are ignored with a warning because DSH uses
+the MCP servers configured in its own Host profile.
+
+Standalone environment overrides are read only when the corresponding flag is
+absent: `DSH_ATTACH_REMOTE`, `DSH_ATTACH_SSH`, `DSH_ATTACH_PROFILE`,
+`DSH_ATTACH_CACHE_ROOT`, `DSH_ATTACH_PERMISSION`, `DSH_ATTACH_MODEL`,
+`DSH_ATTACH_ALLOW_DIRS` (path-delimiter separated), and
+`DSH_ATTACH_WAIT_SUBAGENTS` (`1`/`0`).
+
 ## Remote SSH
 
 `--ssh <target>` attaches to a Host on another machine without opening a TCP
