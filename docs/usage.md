@@ -317,16 +317,20 @@ one JSON object per line. The agent speaks ACP v1:
 - Approvals arrive as `session/request_permission` requests with
   `allow_once`, `allow_always`, and `reject_once` options. `allow_always`
   mirrors a narrow session rule to the Host when it supports
-  `approval.session-allow`, then allows the call. DSH questions have no ACP
-  equivalent, so the adapter cancels them cleanly.
+  `approval.session-allow`, then allows the call. A request that asks for
+  `danger-full-access` offers only `allow_once` and `reject_once` and never
+  creates a session rule, matching the TUI's safety boundary. DSH questions
+  have no ACP equivalent, so the adapter cancels them cleanly.
 
 `session/new`, `session/load`, and `session/resume` return DSH's four modes
 (`read-only`, `workspace-write`, `danger-full-access`, `auto`); the model state
 is included when the Host exposes `model.catalog`. `session/load` replays the
-Session snapshot as `session/update` notifications before returning;
-`session/resume` skips that replay. Each ACP session owns its own long-lived
-attach connection, so connection-scoped grants survive across turns in that
-session and multiple sessions can run concurrently.
+Session snapshot as `session/update` notifications before returning, including
+`user_message_chunk` for historical user turns plus `agent_message_chunk`,
+`tool_call`, and `tool_call_update`; `session/resume` skips that replay. Each
+ACP session owns its own long-lived attach connection, so connection-scoped
+grants survive across turns in that session and multiple sessions can run
+concurrently.
 
 Configured `--permission`, `--model`, `--allow-dir`, and `--cache-root` apply
 when a session is opened. By default a turn waits for running background
@@ -372,8 +376,8 @@ dsh-attach --remote win
 dsh-attach --ssh win
 ```
 
-- `--exec` and `--list` always add `BatchMode=yes`; key or agent auth must be
-  configured because no password prompt can appear.
+- `--exec`, `--list`, `--models`, and `--acp` always add `BatchMode=yes`; key or
+  agent auth must be configured because no password prompt can appear.
 - The remote executable is probed as `dsh-attach` on `PATH`,
   `$HOME/.local/bin/dsh-attach`, then
   `$HOME/.dsh/profiles/*/node_modules/.bin/dsh-attach`. `--remote-bin` skips the

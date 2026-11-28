@@ -162,8 +162,9 @@ dsh-attach --ssh build-box --ssh-opt "-o" --ssh-opt "StrictHostKeyChecking=accep
 
 - The local client never starts a Host in SSH mode. If the remote Host is not
   running, the proxy reports `no attach endpoint`.
-- `--exec` and `--list` add `BatchMode=yes`, so a password prompt fails fast
-  instead of hanging a script; configure key/agent auth for those modes.
+- `--exec`, `--list`, `--models`, and `--acp` add `BatchMode=yes`, so a
+  password prompt fails fast instead of hanging a script; configure key/agent
+  auth for those modes.
 - `--cwd`, `--allow-dir`, `--endpoint`, and `--cache-root` name **remote**
   paths. They are not expanded with the local home or cwd. `--cache-root @cwd`
   is rejected; use `@session` or an explicit remote path.

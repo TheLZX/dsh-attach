@@ -7,10 +7,14 @@ import { AcpServer, applyAcpEnvDefaults, parseAcpArgs, runAcp, runAcpCli } from 
 import {
   AcpError,
   modelStateFromCatalog,
+  negotiateProtocolVersion,
+  permissionOptionsFor,
   permissionOutcomeOf,
   promptFromContent,
+  rememberToolCall,
   sessionUpdatesFromSnapshot,
   toolKindOf,
+  toolResultUpdateOf,
 } from '../lib/client/acp-protocol.js';
 import { VERSION } from '../lib/shared/version.js';
 
@@ -165,6 +169,8 @@ function makeClient({
         return { items: [] };
       case 'session.prompt':
         return { accepted: true };
+      case 'interactive.ack':
+        return { accepted: true };
       case 'session.close':
       case 'session.cancel':
       case 'approval.respond':
@@ -213,6 +219,8 @@ function start({
   capabilities = [],
   handlers = {},
   snapshot = undefined,
+  snapshotTimeoutMs = 1_000,
+  maxLineBytes = undefined,
 } = {}) {
   const stdin = new PassThrough();
   const stdout = new PassThrough();
@@ -238,9 +246,10 @@ function start({
     stderr,
     log,
     createClient: factory,
-    snapshotTimeoutMs: 1_000,
+    snapshotTimeoutMs,
     subagentPollMs: 5,
     subagentGraceMs: 0,
+    maxLineBytes,
     installSignals: false,
   });
   const run = server.run();
@@ -252,7 +261,7 @@ function start({
   const reader = new FrameReader(stdout);
   let nextId = 1;
   const sessions = () => created.filter((entry) => entry.kind === 'session').map((entry) => entry.client);
-  const control = () => created.find((entry) => entry.kind === 'control')?.client ?? null;
+  const control = () => created.filter((entry) => entry.kind === 'control').at(-1)?.client ?? null;
   const send = (value) => stdin.write(`${JSON.stringify(value)}\n`);
   const call = (method, params = {}) => {
     const id = nextId++;
@@ -302,7 +311,7 @@ test('initialize negotiates versions and rejects malformed JSON-RPC', async () =
     assert.deepEqual(result.authMethods, []);
 
     const { response: newer } = await io.call('initialize', { protocolVersion: 3 }).result;
-    assert.equal(newer.result.protocolVersion, 3);
+    assert.equal(newer.result.protocolVersion, 1);
     const { response: missing } = await io.call('initialize', {}).result;
     assert.equal(missing.result.protocolVersion, 1);
 
@@ -320,6 +329,16 @@ test('initialize negotiates versions and rejects malformed JSON-RPC', async () =
     const { response: unknown } = await io.reader.untilResponse(78);
     assert.equal(unknown.id, 78);
     assert.equal(unknown.error.code, -32601);
+
+    io.send({ jsonrpc: '2.0', foo: 1 });
+    const noMethod = await io.reader.next();
+    assert.equal(noMethod.id, null);
+    assert.equal(noMethod.error.code, -32600);
+
+    io.send({ jsonrpc: '1.0', method: 'initialize' });
+    const noIdVersion = await io.reader.next();
+    assert.equal(noIdVersion.id, null);
+    assert.equal(noIdVersion.error.code, -32600);
   } finally {
     await io.stop();
   }
@@ -753,6 +772,8 @@ async function promptWithApproval(io, {
   toolName = 'bash',
   args = '{"command":"npm test"}',
   capabilities = ['approval.session-allow'],
+  reason = 'needs permission',
+  displayReason = undefined,
 } = {}) {
   await io.call('session/new', { cwd: '/work' }).result;
   const client = io.sessions()[0];
@@ -775,7 +796,8 @@ async function promptWithApproval(io, {
     requestId: 'approval-1',
     toolName,
     callId: 'c1',
-    reason: 'needs permission',
+    reason,
+    ...(displayReason === undefined ? {} : { displayReason }),
   });
   let permission;
   const frames = [];
@@ -812,6 +834,94 @@ test('session/request_permission maps allow_once to allowed-once', async () => {
     });
     assert.deepEqual(await responded, { requestId: 'approval-1', outcome: 'allowed-once' });
     assert.equal(client.requests.some((entry) => entry.method === 'approval.allowSession'), false);
+    client.emit('frame', frameEvent('s1', 'turn/end', { turn: 1, reason: { kind: 'complete' } }));
+    const { response } = await promptCall.result;
+    assert.deepEqual(response.result, { stopReason: 'end_turn' });
+  } finally {
+    await io.stop();
+  }
+});
+
+test('forwards interactive.ack before showing an approval dialog', async () => {
+  const io = start();
+  try {
+    const { client, promptCall, permission } = await promptWithApproval(io);
+    const ack = client.requests.find((entry) => entry.method === 'interactive.ack');
+    assert.deepEqual(ack.params, { requestId: 'approval-1' });
+    assert.equal(ack.options.timeoutMs, 2_000);
+    const responded = waitForRequest(client, 'approval.respond');
+    io.send({
+      jsonrpc: '2.0',
+      id: permission.id,
+      result: { outcome: { outcome: 'selected', optionId: 'allow_once' } },
+    });
+    await responded;
+    client.emit('frame', frameEvent('s1', 'turn/end', { turn: 1, reason: { kind: 'complete' } }));
+    await promptCall.result;
+  } finally {
+    await io.stop();
+  }
+});
+
+test('interactive-closed settles the dialog and keeps the approval chain alive', async () => {
+  const io = start();
+  try {
+    const { client, promptCall, permission } = await promptWithApproval(io);
+    client.emit('interactive-closed', {
+      type: 'approval.closed',
+      sessionId: 's1',
+      requestId: 'approval-1',
+      outcome: null,
+      winner: 'web',
+    });
+    // A late answer for the already-closed dialog must not mirror a rule or
+    // answer the Host again.
+    io.send({
+      jsonrpc: '2.0',
+      id: permission.id,
+      result: { outcome: { outcome: 'selected', optionId: 'allow_always' } },
+    });
+    // The chain is not deadlocked: a later approval still opens a dialog.
+    client.emit('frame', frameEvent('s1', 'tool/call', {
+      callId: 'c2',
+      name: 'write',
+      arguments: '{"path":"a.txt"}',
+    }));
+    client.emit('interactive', {
+      type: 'approval',
+      sessionId: 's1',
+      requestId: 'approval-2',
+      toolName: 'write',
+      callId: 'c2',
+      reason: 'second approval',
+    });
+    let second;
+    for (;;) {
+      const frame = await io.reader.next();
+      if (frame.method === 'session/request_permission'
+        && frame.params.toolCall.toolCallId === 'c2') {
+        second = frame;
+        break;
+      }
+    }
+    const responded = waitForRequest(client, 'approval.respond');
+    io.send({
+      jsonrpc: '2.0',
+      id: second.id,
+      result: { outcome: { outcome: 'selected', optionId: 'allow_once' } },
+    });
+    assert.deepEqual(await responded, { requestId: 'approval-2', outcome: 'allowed-once' });
+    assert.equal(
+      client.requests.some((entry) => entry.method === 'approval.respond'
+        && entry.params.requestId === 'approval-1'),
+      false,
+    );
+    assert.equal(client.requests.some((entry) => entry.method === 'approval.allowSession'), false);
+    assert.equal(
+      io.logs.some((entry) => entry.name === 'acp.permission-settled-externally'
+        && entry.requestId === 'approval-1'),
+      true,
+    );
     client.emit('frame', frameEvent('s1', 'turn/end', { turn: 1, reason: { kind: 'complete' } }));
     const { response } = await promptCall.result;
     assert.deepEqual(response.result, { stopReason: 'end_turn' });
@@ -909,6 +1019,77 @@ test('session/cancel releases an unanswered permission request', async () => {
   }
 });
 
+test('interactive-closed racing the approval queue is not reopened', async () => {
+  const io = start();
+  try {
+    await io.call('session/new', { cwd: '/work' }).result;
+    const client = io.sessions()[0];
+    const promptSent = waitForRequest(client, 'session.prompt');
+    const promptCall = io.call('session/prompt', {
+      sessionId: 's1',
+      prompt: [{ type: 'text', text: 'race the close' }],
+    });
+    await promptSent;
+    client.emit('frame', frameEvent('s1', 'turn/start', { turn: 1 }));
+    // Both are emitted before the queued #answerInteractive starts.
+    client.emit('interactive', {
+      type: 'approval',
+      sessionId: 's1',
+      requestId: 'approval-race',
+      toolName: 'bash',
+      reason: 'already settled',
+    });
+    client.emit('interactive-closed', {
+      type: 'approval.closed',
+      sessionId: 's1',
+      requestId: 'approval-race',
+      outcome: null,
+      winner: 'web',
+    });
+    client.emit('frame', frameEvent('s1', 'tool/call', {
+      callId: 'c2',
+      name: 'write',
+      arguments: '{"path":"b.txt"}',
+    }));
+    client.emit('interactive', {
+      type: 'approval',
+      sessionId: 's1',
+      requestId: 'approval-2',
+      toolName: 'write',
+      callId: 'c2',
+      reason: 'still open',
+    });
+    let second;
+    const seen = [];
+    for (;;) {
+      const frame = await io.reader.next();
+      if (frame.method !== 'session/request_permission') continue;
+      seen.push(frame.params.toolCall.toolCallId);
+      if (frame.params.toolCall.toolCallId === 'c2') {
+        second = frame;
+        break;
+      }
+    }
+    assert.equal(seen.includes('approval-race'), false);
+    const responded = waitForRequest(client, 'approval.respond');
+    io.send({
+      jsonrpc: '2.0',
+      id: second.id,
+      result: { outcome: { outcome: 'selected', optionId: 'allow_once' } },
+    });
+    assert.deepEqual(await responded, { requestId: 'approval-2', outcome: 'allowed-once' });
+    assert.equal(
+      client.requests.some((entry) => entry.method === 'approval.respond'
+        && entry.params.requestId === 'approval-race'),
+      false,
+    );
+    client.emit('frame', frameEvent('s1', 'turn/end', { turn: 1, reason: { kind: 'complete' } }));
+    await promptCall.result;
+  } finally {
+    await io.stop();
+  }
+});
+
 test('session/prompt cancels an unsupported question', async () => {
   const io = start();
   try {
@@ -960,6 +1141,65 @@ test('session/cancel resolves the prompt as cancelled and cancels the Host turn'
     await cancelled;
     const { response } = await promptCall.result;
     assert.deepEqual(response.result, { stopReason: 'cancelled' });
+  } finally {
+    await io.stop();
+  }
+});
+
+test('a delayed cancelled turn/end does not complete the next prompt', async () => {
+  let prompts = 0;
+  const io = start({
+    handlers: {
+      'session.prompt': (params, client) => {
+        prompts += 1;
+        const sessionId = params.sessionId;
+        if (prompts === 1) {
+          client.emit('frame', frameEvent(sessionId, 'turn/start', { turn: 1 }));
+          return { accepted: true };
+        }
+        // Trailing frames from the cancelled turn arrive after the new prompt.
+        client.emit('frame', streamChunk(sessionId, { type: 'text-delta', text: 'stale' }));
+        client.emit('frame', frameEvent(sessionId, 'turn/end', {
+          turn: 1,
+          reason: { kind: 'cancelled' },
+        }));
+        // Only now does the new turn become visible.
+        client.emit('frame', frameEvent(sessionId, 'user/message', {
+          message: { content: [{ type: 'text', text: 'second' }] },
+        }));
+        client.emit('frame', frameEvent(sessionId, 'turn/start', { turn: 2 }));
+        client.emit('frame', streamChunk(sessionId, { type: 'text-delta', text: 'fresh' }));
+        client.emit('frame', frameEvent(sessionId, 'turn/end', {
+          turn: 2,
+          reason: { kind: 'complete' },
+        }));
+        return { accepted: true };
+      },
+    },
+  });
+  try {
+    await io.call('session/new', { cwd: '/work' }).result;
+    const client = io.sessions()[0];
+    const firstSent = waitForRequest(client, 'session.prompt');
+    const first = io.call('session/prompt', {
+      sessionId: 's1',
+      prompt: [{ type: 'text', text: 'first' }],
+    });
+    await firstSent;
+    io.send({ jsonrpc: '2.0', method: 'session/cancel', params: { sessionId: 's1' } });
+    const firstResponse = await first.result;
+    assert.deepEqual(firstResponse.response.result, { stopReason: 'cancelled' });
+    const second = await io.call('session/prompt', {
+      sessionId: 's1',
+      prompt: [{ type: 'text', text: 'second' }],
+    }).result;
+    assert.deepEqual(second.response.result, { stopReason: 'end_turn' });
+    const texts = second.frames
+      .filter((frame) => frame.method === 'session/update')
+      .map((frame) => frame.params.update.content?.text)
+      .filter((text) => typeof text === 'string');
+    assert.deepEqual(texts, ['fresh']);
+    assert.equal(io.logs.some((entry) => entry.name === 'acp.ignored-stale-turn-end'), true);
   } finally {
     await io.stop();
   }
@@ -1135,6 +1375,22 @@ test('concurrent sessions use separate AttachClients and stay isolated', async (
   }
 });
 
+test('concurrent loads for one session dispose the replaced connection', async () => {
+  const io = start();
+  try {
+    const first = io.call('session/load', { sessionId: 'shared' });
+    const second = io.call('session/load', { sessionId: 'shared' });
+    const [one, two] = await Promise.all([first.result, second.result]);
+    assert.equal(one.response.error, undefined);
+    assert.equal(two.response.error, undefined);
+    const clients = io.sessions();
+    assert.equal(clients.length, 2);
+    assert.equal(clients.filter((client) => client.closed === true).length, 1);
+  } finally {
+    await io.stop();
+  }
+});
+
 test('the adapter rewrites the default session id from each mock client', async () => {
   let index = 0;
   const io = start({
@@ -1168,6 +1424,182 @@ test('non-empty mcpServers is ignored on every session entry point', async () =>
   }
 });
 
+test('the control client reconnects after its connection closes', async () => {
+  let controlIndex = 0;
+  const io = start({
+    createClient: async ({ kind }) => {
+      if (kind === 'control') {
+        controlIndex += 1;
+        const label = controlIndex;
+        return makeClient({
+          handlers: {
+            'session.list': () => ({
+              items: [{
+                sessionId: `session-${label}`,
+                cwd: '/work',
+                title: 'control',
+                updatedAt: 1,
+                origin: 'user',
+              }],
+            }),
+          },
+        });
+      }
+      return makeClient();
+    },
+  });
+  try {
+    const first = await io.call('session/list', {}).result;
+    assert.equal(first.response.result.sessions[0].sessionId, 'session-1');
+    const firstControl = io.control();
+    assert.notEqual(firstControl, null);
+    firstControl.emit('close', new Error('ssh drop'));
+    const second = await io.call('session/list', {}).result;
+    assert.equal(second.response.result.sessions[0].sessionId, 'session-2');
+    assert.equal(io.created.filter((entry) => entry.kind === 'control').length, 2);
+    assert.notEqual(io.control(), firstControl);
+  } finally {
+    await io.stop();
+  }
+});
+
+test('a session close fails a pending snapshot wait immediately', async () => {
+  let opened;
+  const openSeen = new Promise((resolve) => {
+    opened = resolve;
+  });
+  const io = start({
+    snapshotTimeoutMs: 60_000,
+    createClient: async ({ kind }) => {
+      if (kind === 'control') return makeClient();
+      return makeClient({
+        handlers: {
+          'session.open': (params, client) => {
+            opened(client);
+            // Never resolves: only the close can fail the load.
+            return new Promise(() => {});
+          },
+        },
+      });
+    },
+  });
+  try {
+    const loadCall = io.call('session/load', { sessionId: 'old-1' });
+    const client = await openSeen;
+    const started = Date.now();
+    client.emit('close', new Error('gone'));
+    const { response } = await loadCall.result;
+    assert.equal(response.error.code, -32000);
+    assert.match(response.error.message, /closed|snapshot/iu);
+    assert.equal(Date.now() - started < 1_000, true);
+  } finally {
+    await io.stop();
+  }
+});
+
+test('a request buffered before stdin EOF still receives its response', async () => {
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const io = start({
+    handlers: {
+      'session.list': async () => {
+        await gate;
+        return { items: [] };
+      },
+    },
+  });
+  try {
+    const pending = io.call('session/list', {});
+    io.stdin.end();
+    release();
+    const { response } = await pending.result;
+    assert.equal(response.error, undefined);
+    assert.deepEqual(response.result, { sessions: [] });
+    assert.equal(await io.run, 0);
+  } finally {
+    if (!io.stdin.writableEnded) io.stdin.end();
+    await io.run;
+  }
+});
+
+test('danger-full-access omits allow_always and never mirrors a session rule', async () => {
+  const io = start();
+  try {
+    const { client, promptCall, permission } = await promptWithApproval(io, {
+      args: JSON.stringify({
+        command: 'rm -rf /tmp/x',
+        sandbox_permissions: 'danger-full-access',
+      }),
+      displayReason: 'This disables the sandbox',
+    });
+    assert.deepEqual(permission.params.options.map((option) => option.optionId), [
+      'allow_once',
+      'reject_once',
+    ]);
+    assert.match(permission.params.toolCall.title, /This disables the sandbox/u);
+    const content = permission.params.toolCall.content
+      .map((block) => block.content?.text ?? '')
+      .join('\n');
+    assert.match(content, /danger-full-access/u);
+    const responded = waitForRequest(client, 'approval.respond');
+    io.send({
+      jsonrpc: '2.0',
+      id: permission.id,
+      result: { outcome: { outcome: 'selected', optionId: 'allow_always' } },
+    });
+    assert.deepEqual(await responded, { requestId: 'approval-1', outcome: 'allowed-once' });
+    assert.equal(client.requests.some((entry) => entry.method === 'approval.allowSession'), false);
+    assert.equal(
+      io.logs.some((entry) => entry.name === 'acp.danger-allow-always-ignored'),
+      true,
+    );
+    client.emit('frame', frameEvent('s1', 'turn/end', { turn: 1, reason: { kind: 'complete' } }));
+    const { response } = await promptCall.result;
+    assert.deepEqual(response.result, { stopReason: 'end_turn' });
+  } finally {
+    await io.stop();
+  }
+});
+
+test('an oversized complete line is reported once and the next frame parses', async () => {
+  const io = start({ maxLineBytes: 128 });
+  try {
+    const initialize = io.reader.untilResponse(1);
+    io.stdin.write(`${'x'.repeat(300)}\n${JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: {},
+    })}\n`);
+    const error = await io.reader.next();
+    assert.equal(error.id, null);
+    assert.equal(error.error.code, -32700);
+    const { response } = await initialize;
+    assert.equal(response.result.protocolVersion, 1);
+  } finally {
+    await io.stop();
+  }
+});
+
+test('an oversized partial line is discarded until its newline', async () => {
+  const io = start({ maxLineBytes: 128 });
+  try {
+    io.stdin.write('x'.repeat(300));
+    const error = await io.reader.next();
+    assert.equal(error.error.code, -32700);
+    io.stdin.write('y'.repeat(20));
+    io.stdin.write('\n');
+    const { frames, response } = await io.call('initialize', {}).result;
+    assert.equal(response.error, undefined);
+    assert.equal(response.result.protocolVersion, 1);
+    assert.deepEqual(frames, []);
+  } finally {
+    await io.stop();
+  }
+});
+
 test('runAcp serves until stdin ends and returns a clean exit code', async () => {
   const stdin = new PassThrough();
   const stdout = new PassThrough();
@@ -1193,6 +1625,7 @@ test('runAcp serves until stdin ends and returns a clean exit code', async () =>
 
 test('standalone env defaults fill only unset options', () => {
   const env = {
+    DSH_HOME: '/nonexistent-dsh-home',
     DSH_ATTACH_SSH: 'env-host',
     DSH_ATTACH_PERMISSION: 'auto',
     DSH_ATTACH_MODEL: 'p/m',
@@ -1263,6 +1696,30 @@ test('protocol helpers project tools, content, modes, and models', () => {
   assert.equal(permissionOutcomeOf({ outcome: 'selected', optionId: 'allow_always' }), 'allow_always');
   assert.equal(permissionOutcomeOf({ outcome: { outcome: 'cancelled' } }), 'cancelled');
   assert.equal(permissionOutcomeOf({ outcome: { outcome: 'selected', optionId: 'other' } }), 'reject_once');
+  assert.equal(negotiateProtocolVersion(3), 1);
+  assert.equal(negotiateProtocolVersion(1), 1);
+  assert.deepEqual(permissionOptionsFor('danger-full-access').map((option) => option.optionId), [
+    'allow_once',
+    'reject_once',
+  ]);
+  assert.deepEqual(permissionOptionsFor('workspace-write').map((option) => option.optionId), [
+    'allow_once',
+    'allow_always',
+    'reject_once',
+  ]);
+
+  const boundedCalls = new Map();
+  for (let index = 0; index < 5; index += 1) {
+    rememberToolCall(boundedCalls, `c${index}`, { name: 'read' }, 3);
+  }
+  assert.deepEqual([...boundedCalls.keys()], ['c2', 'c3', 'c4']);
+
+  const finishedCall = new Map([['c1', { name: 'bash', arguments: '{"command":"ls"}' }]]);
+  const finished = toolResultUpdateOf({
+    message: { toolCallId: 'c1', content: [{ type: 'text', text: 'ok' }] },
+  }, finishedCall);
+  assert.equal(finished.status, 'completed');
+  assert.equal(finishedCall.get('c1').arguments, undefined);
 
   assert.equal(modelStateFromCatalog({ groups: [] }, undefined), undefined);
   assert.deepEqual(modelStateFromCatalog({
