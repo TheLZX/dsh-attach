@@ -232,6 +232,9 @@ orchestrator flag cannot break a run.
 - `--add-dir` and `DSH_ATTACH_ALLOW_DIRS` register extra writable roots.
   `DSH_ATTACH_ALLOW_DIRS` uses the platform path delimiter (`:` on Unix, `;`
   on Windows).
+- A run carrying any `MULTICA_*` fact tags its Session `multica` (through the
+  session-organizer plugin), so the All sessions panel can filter or group
+  Multica runs. A Host without that plugin only warns and continues.
 
 Environment overrides target a Host without adding non-Claude flags:
 

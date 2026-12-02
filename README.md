@@ -78,7 +78,9 @@ custom flags: `DSH_ATTACH_REMOTE`, `DSH_ATTACH_SSH`, `DSH_ATTACH_PROFILE`,
 `DSH_ATTACH_MODEL`, `DSH_ATTACH_PERMISSION`, `DSH_ATTACH_CACHE_ROOT` (default
 `@session`), `DSH_ATTACH_APPROVALS`, `DSH_ATTACH_APPROVAL_RULES`, and
 `DSH_ATTACH_ALLOW_DIRS`. `--model provider/model` is forwarded; Claude aliases
-such as `sonnet` fall back to the DSH default model. See
+such as `sonnet` fall back to the DSH default model. Sessions started with any
+`MULTICA_*` fact are tagged `multica` through the session-organizer plugin, so
+Multica runs can be filtered and grouped in All sessions. See
 [Usage](docs/usage.md#multica-integration) for details.
 
 ### Agent Client Protocol (ACP)

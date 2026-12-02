@@ -529,6 +529,7 @@ test('forwards only MULTICA_* and HERDR_* environment variables to exec', async 
   const out = capture();
   const err = capture();
   let seenEnv;
+  let seenTags;
   const code = await runClaudeCompat(['-p', 'hello'], {
     stdin: Readable.from([]),
     stdout: out.stream,
@@ -546,6 +547,7 @@ test('forwards only MULTICA_* and HERDR_* environment variables to exec', async 
     client,
     runner: async (_client, options) => {
       seenEnv = options.env;
+      seenTags = options.tags;
       return success('session-1', 'ok');
     },
   });
@@ -556,6 +558,27 @@ test('forwards only MULTICA_* and HERDR_* environment variables to exec', async 
     MULTICA_WORKSPACE_ID: 'ws-1',
     HERDR_ENV: '1',
   });
+  assert.deepEqual(seenTags, ['multica']);
+  assert.equal(err.text(), '');
+});
+
+test('does not tag a session without a MULTICA_* fact', async () => {
+  const out = capture();
+  const err = capture();
+  let seenTags = 'unset';
+  const code = await runClaudeCompat(['-p', 'hello'], {
+    stdin: Readable.from([]),
+    stdout: out.stream,
+    stderr: err.stream,
+    env: { HERDR_ENV: '1' },
+    client,
+    runner: async (_client, options) => {
+      seenTags = options.tags;
+      return success('session-2', 'ok');
+    },
+  });
+  assert.equal(code, 0);
+  assert.equal(seenTags, undefined);
   assert.equal(err.text(), '');
 });
 
