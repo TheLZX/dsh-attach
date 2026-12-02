@@ -67,6 +67,7 @@ var en = {
   "panel.noTags": "No tags yet",
   "panel.tipTagsShort": "No tags yet \u2014 click the tag icon on a row to add one.",
   "panel.clearFilters": "Clear",
+  "panel.noTagMatch": "No sessions tagged #{tag}",
   "panel.addTag": "Add",
   "panel.tagPlaceholder": "Add tag\u2026",
   "panel.done": "Done",
@@ -123,6 +124,7 @@ var zh = {
   "panel.noTags": "\u8FD8\u6CA1\u6709\u6807\u7B7E",
   "panel.tipTagsShort": "\u8FD8\u6CA1\u6709\u6807\u7B7E\u2014\u2014\u70B9\u4F1A\u8BDD\u884C\u4E0A\u7684\u6807\u7B7E\u56FE\u6807\u6DFB\u52A0\u3002",
   "panel.clearFilters": "\u6E05\u9664",
+  "panel.noTagMatch": "\u6CA1\u6709\u6807\u7B7E\u4E3A #{tag} \u7684\u4F1A\u8BDD",
   "panel.addTag": "\u6DFB\u52A0",
   "panel.tagPlaceholder": "\u6DFB\u52A0\u6807\u7B7E\u2026",
   "panel.done": "\u5B8C\u6210",
@@ -167,6 +169,7 @@ var STYLE = `
 .so-toneDot.brand { background:var(--dsw-alias-brand-primary); }
 .so-row.highlight { background:var(--dsw-alias-bg-layer-2); outline:1px solid var(--dsw-alias-border-l2); outline-offset:-1px; }
 .so-viewRow { display:flex; align-items:center; flex-wrap:wrap; row-gap:6px; gap:10px; min-width:0; }
+.so-tagFilter { display:flex; align-items:center; gap:8px; flex:1 1 auto; min-width:0; }
 .so-tagScroll { display:flex; align-items:center; gap:6px; flex:1 1 auto; min-width:0; overflow-x:auto; padding-bottom:2px; }
 .so-rowActions { display:inline-flex; align-items:center; gap:2px; flex:none; opacity:.4; }
 .so-row:hover .so-rowActions, .so-row:focus-within .so-rowActions { opacity:1; }
@@ -250,7 +253,7 @@ var STYLE = `
 .so-empty { padding:48px 12px; text-align:center; color:var(--dsw-alias-label-secondary); font-size:13px; }
 .so-search:focus-visible, .so-button:focus-visible, .so-mini:focus-visible, .so-chevronButton:focus-visible, .so-row:focus-visible, .so-select:focus-visible, .so-tag:focus-visible, .so-tagInput:focus-visible { outline:2px solid var(--dsw-alias-brand-primary); outline-offset:1px; }
 `;
-var viewState = { query: "", scrollTop: 0, filterTags: [] };
+var viewState = { query: "", scrollTop: 0, filterTag: null };
 var store = {
   snapshot: { status: "idle", state: null, error: null, loadError: null, writable: false },
   listeners: /* @__PURE__ */ new Set(),
@@ -547,7 +550,7 @@ function ArchiveGlyph() {
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M3.6 5.6v7.4h8.8V5.6M6.4 8.2h3.2", stroke: "currentColor", strokeWidth: "1.3", strokeLinecap: "round", strokeLinejoin: "round" })
   ] });
 }
-function SessionRow({ row, t, current, highlight = false, handlers, onFilterTag, filterTags }) {
+function SessionRow({ row, t, current, highlight = false, handlers, onFilterTag, filterTag }) {
   const status = row.status;
   const dotClass = status?.pendingInteraction !== void 0 ? "pending" : status?.running === true || row.session.running === true ? "running" : status?.completionUnread === true ? "unread" : "";
   const indicator = dotClass === "pending" ? t("panel.needs") : dotClass === "running" ? t("panel.active") : dotClass === "unread" ? t("panel.unread") : "";
@@ -606,7 +609,7 @@ function SessionRow({ row, t, current, highlight = false, handlers, onFilterTag,
                 TagChip,
                 {
                   tag,
-                  active: filterTags.includes(tag.toLowerCase()),
+                  active: filterTag === tag.toLowerCase(),
                   t,
                   onClick: (event) => {
                     event.stopPropagation();
@@ -683,7 +686,7 @@ function SessionRow({ row, t, current, highlight = false, handlers, onFilterTag,
     }
   );
 }
-function BoardCard({ row, t, tone, onOpen, onFilterTag, filterTags }) {
+function BoardCard({ row, t, tone, onOpen, onFilterTag, filterTag }) {
   const hint = row.workspace !== null && row.workspace !== void 0 ? String(row.workspace.title || basename(row.workspace.path ?? "")) : displayPath(row.cwd);
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
     "div",
@@ -715,11 +718,11 @@ function BoardCard({ row, t, tone, onOpen, onFilterTag, filterTags }) {
                 event.stopPropagation();
               },
               children: [
-                row.tags.slice(0, 2).map((tag) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+                row.tags.slice(0, 3).map((tag) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
                   TagChip,
                   {
                     tag,
-                    active: filterTags.includes(tag.toLowerCase()),
+                    active: filterTag === tag.toLowerCase(),
                     t,
                     onClick: (event) => {
                       event.stopPropagation();
@@ -728,9 +731,9 @@ function BoardCard({ row, t, tone, onOpen, onFilterTag, filterTags }) {
                   },
                   tag
                 )),
-                row.tags.length > 2 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "so-tagMore", children: [
+                row.tags.length > 3 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "so-tagMore", children: [
                   "+",
-                  row.tags.length - 2
+                  row.tags.length - 3
                 ] })
               ]
             }
@@ -786,7 +789,7 @@ function SessionsPanel({
   const pinnedSessionIds = useWorkspaces((state2) => state2.pinnedSessionIds);
   const workspaceItems = useWorkspaces((state2) => state2.items);
   const [query, setQuery] = (0, import_react.useState)(viewState.query);
-  const [filterTags, setFilterTags] = (0, import_react.useState)(viewState.filterTags);
+  const [filterTag, setFilterTag] = (0, import_react.useState)(viewState.filterTag);
   const [tagEditor, setTagEditor] = (0, import_react.useState)(null);
   const [activeResultId, setActiveResultId] = (0, import_react.useState)(null);
   const [now, setNow] = (0, import_react.useState)(() => Date.now());
@@ -859,10 +862,7 @@ function SessionsPanel({
         const haystack = `${title} ${cwd} ${workspace === null ? "" : `${workspace.title ?? ""} ${workspace.path ?? ""}`} ${rowTags.join(" ")}`.toLowerCase();
         if (!haystack.includes(needle)) continue;
       }
-      if (filterTags.length > 0) {
-        const lowered = rowTags.map((tag) => tag.toLowerCase());
-        if (!filterTags.every((tag) => lowered.includes(tag))) continue;
-      }
+      if (filterTag !== null && !rowTags.some((tag) => tag.toLowerCase() === filterTag)) continue;
       output.push({
         id,
         session: summary,
@@ -878,7 +878,7 @@ function SessionsPanel({
     }
     output.sort((left, right) => (Number(right.session.updatedAt) || 0) - (Number(left.session.updatedAt) || 0));
     return { rows: output, archivedHidden };
-  }, [sessions, archivedSet, pinnedSet, workspaceBySession, tags, showArchived, query, filterTags, statuses, now]);
+  }, [sessions, archivedSet, pinnedSet, workspaceBySession, tags, showArchived, query, filterTag, statuses, now]);
   const tagCounts = (0, import_react.useMemo)(() => {
     const map = /* @__PURE__ */ new Map();
     for (const summary of sessions) {
@@ -890,11 +890,9 @@ function SessionsPanel({
         map.set(key, entry);
       }
     }
-    for (const key of filterTags) {
-      if (!map.has(key)) map.set(key, { label: key, count: 0 });
-    }
+    if (filterTag !== null && !map.has(filterTag)) map.set(filterTag, { label: filterTag, count: 0 });
     return [...map.entries()].sort((left, right) => right[1].count - left[1].count || left[1].label.localeCompare(right[1].label));
-  }, [sessions, tags, archivedSet, showArchived, filterTags]);
+  }, [sessions, tags, archivedSet, showArchived, filterTag]);
   const searching = query.trim() !== "";
   const focus = (0, import_react.useMemo)(() => {
     const needs = [];
@@ -1029,14 +1027,15 @@ function SessionsPanel({
     savePrefs({ ...prefs, collapsed: [...next] });
   };
   const updatePrefs = (patch) => savePrefs({ ...prefs, ...patch });
-  const toggleFilterTag = (key) => {
-    const next = filterTags.includes(key) ? filterTags.filter((tag) => tag !== key) : [...filterTags, key];
-    viewState.filterTags = next;
-    setFilterTags(next);
+  const toggleFilterTag = (tag) => {
+    const key = tag.toLowerCase();
+    const next = filterTag === key ? null : key;
+    viewState.filterTag = next;
+    setFilterTag(next);
   };
   const clearFilters = () => {
-    viewState.filterTags = [];
-    setFilterTags([]);
+    viewState.filterTag = null;
+    setFilterTag(null);
   };
   const mutateTags = async (sessionId, operation) => {
     setActionError(null);
@@ -1138,7 +1137,7 @@ function SessionsPanel({
         highlight: row.id === highlightId,
         handlers,
         onFilterTag: toggleFilterTag,
-        filterTags
+        filterTag
       }
     ),
     tagEditor === row.id && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
@@ -1155,6 +1154,8 @@ function SessionsPanel({
       }
     )
   ] }, row.id));
+  const selectedTagLabel = filterTag === null ? "" : tagCounts.find(([key]) => key === filterTag)?.[1].label ?? filterTag;
+  const emptyMessage = filterTag !== null ? t("panel.noTagMatch", { tag: selectedTagLabel }) : t("panel.empty");
   const showEmpty = !searching && rows.rows.length === 0 && rows.archivedHidden === 0 && snapshot.status === "ready";
   if (snapshot.status !== "ready") {
     return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "so-page", children: [
@@ -1233,20 +1234,21 @@ function SessionsPanel({
             value
           );
         }) }),
-        tagCounts.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "so-hint", children: t("panel.tipTagsShort") }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "so-tagScroll", children: [
-          tagCounts.map(([key, entry]) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+        tagCounts.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "so-hint", children: t("panel.tipTagsShort") }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "so-tagFilter", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "so-filterLabel", children: t("panel.tags") }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "so-tagScroll", children: tagCounts.map(([key, entry]) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
             TagChip,
             {
               tag: entry.label,
-              active: filterTags.includes(key),
+              active: filterTag === key,
               t,
               onClick: () => {
                 toggleFilterTag(key);
               }
             },
             key
-          )),
-          filterTags.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "so-mini", onClick: clearFilters, children: t("panel.clearFilters") })
+          )) }),
+          filterTag !== null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "so-mini", onClick: clearFilters, children: t("panel.clearFilters") })
         ] })
       ] }),
       snapshot.loadError !== null && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { className: "so-notice muted", children: [
@@ -1265,7 +1267,7 @@ function SessionsPanel({
       ] }),
       actionError !== null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "so-notice", children: t("panel.actionFailed", { message: actionError }) })
     ] }),
-    view === "board" && !searching ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "so-board", children: showEmpty ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "so-empty", children: t("panel.empty") }) : boardColumns.map((column) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "so-column", children: [
+    view === "board" && !searching ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "so-board", children: showEmpty ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "so-empty", children: emptyMessage }) : boardColumns.map((column) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "so-column", children: [
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "so-columnHead", children: [
         column.tone !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: `so-toneDot ${column.tone}`, "aria-hidden": "true" }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "so-columnTitle", children: column.title }),
@@ -1280,7 +1282,7 @@ function SessionsPanel({
             tone: column.tone,
             onOpen: handlers.onOpen,
             onFilterTag: toggleFilterTag,
-            filterTags
+            filterTag
           },
           row.id
         )),
@@ -1307,7 +1309,7 @@ function SessionsPanel({
           tone: column.tone,
           onOpen: handlers.onOpen,
           onFilterTag: toggleFilterTag,
-          filterTags
+          filterTag
         },
         row.id
       )) })
@@ -1366,7 +1368,7 @@ function SessionsPanel({
               section.key
             ))
           ] }),
-          showEmpty && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "so-empty", children: t("panel.empty") }),
+          showEmpty && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "so-empty", children: emptyMessage }),
           !showEmpty && searching && rows.rows.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "so-empty", children: t("panel.noMatch") })
         ]
       }

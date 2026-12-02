@@ -48,6 +48,7 @@ const en = {
   'panel.noTags': 'No tags yet',
   'panel.tipTagsShort': 'No tags yet — click the tag icon on a row to add one.',
   'panel.clearFilters': 'Clear',
+  'panel.noTagMatch': 'No sessions tagged #{tag}',
   'panel.addTag': 'Add',
   'panel.tagPlaceholder': 'Add tag…',
   'panel.done': 'Done',
@@ -105,6 +106,7 @@ const zh = {
   'panel.noTags': '还没有标签',
   'panel.tipTagsShort': '还没有标签——点会话行上的标签图标添加。',
   'panel.clearFilters': '清除',
+  'panel.noTagMatch': '没有标签为 #{tag} 的会话',
   'panel.addTag': '添加',
   'panel.tagPlaceholder': '添加标签…',
   'panel.done': '完成',
@@ -151,6 +153,7 @@ const STYLE = `
 .so-toneDot.brand { background:var(--dsw-alias-brand-primary); }
 .so-row.highlight { background:var(--dsw-alias-bg-layer-2); outline:1px solid var(--dsw-alias-border-l2); outline-offset:-1px; }
 .so-viewRow { display:flex; align-items:center; flex-wrap:wrap; row-gap:6px; gap:10px; min-width:0; }
+.so-tagFilter { display:flex; align-items:center; gap:8px; flex:1 1 auto; min-width:0; }
 .so-tagScroll { display:flex; align-items:center; gap:6px; flex:1 1 auto; min-width:0; overflow-x:auto; padding-bottom:2px; }
 .so-rowActions { display:inline-flex; align-items:center; gap:2px; flex:none; opacity:.4; }
 .so-row:hover .so-rowActions, .so-row:focus-within .so-rowActions { opacity:1; }
@@ -236,7 +239,7 @@ const STYLE = `
 `;
 
 /** Panel view state that survives opening a session and coming back. */
-const viewState = { query: '', scrollTop: 0, filterTags: [] };
+const viewState = { query: '', scrollTop: 0, filterTag: null };
 
 const store = {
   snapshot: { status: 'idle', state: null, error: null, loadError: null, writable: false },
@@ -586,7 +589,7 @@ function ArchiveGlyph() {
 }
 
 /** One session row. */
-function SessionRow({ row, t, current, highlight = false, handlers, onFilterTag, filterTags }) {
+function SessionRow({ row, t, current, highlight = false, handlers, onFilterTag, filterTag }) {
   const status = row.status;
   const dotClass = status?.pendingInteraction !== undefined
     ? 'pending'
@@ -632,7 +635,7 @@ function SessionRow({ row, t, current, highlight = false, handlers, onFilterTag,
             <TagChip
               key={tag}
               tag={tag}
-              active={filterTags.includes(tag.toLowerCase())}
+              active={filterTag === tag.toLowerCase()}
               t={t}
               onClick={(event) => { event.stopPropagation(); onFilterTag(tag.toLowerCase()); }}
             />
@@ -666,7 +669,7 @@ function SessionRow({ row, t, current, highlight = false, handlers, onFilterTag,
 }
 
 /** One board card. */
-function BoardCard({ row, t, tone, onOpen, onFilterTag, filterTags }) {
+function BoardCard({ row, t, tone, onOpen, onFilterTag, filterTag }) {
   const hint = row.workspace !== null && row.workspace !== undefined
     ? String(row.workspace.title || basename(row.workspace.path ?? ''))
     : displayPath(row.cwd);
@@ -686,16 +689,16 @@ function BoardCard({ row, t, tone, onOpen, onFilterTag, filterTags }) {
         {row.tags.length > 0 && (
           <span className="so-cardTags" onClick={(event) => { event.stopPropagation(); }}
             onKeyDown={(event) => { event.stopPropagation(); }}>
-            {row.tags.slice(0, 2).map(tag => (
+            {row.tags.slice(0, 3).map(tag => (
               <TagChip
                 key={tag}
                 tag={tag}
-                active={filterTags.includes(tag.toLowerCase())}
+                active={filterTag === tag.toLowerCase()}
                 t={t}
                 onClick={(event) => { event.stopPropagation(); onFilterTag(tag.toLowerCase()); }}
               />
             ))}
-            {row.tags.length > 2 && <span className="so-tagMore">+{row.tags.length - 2}</span>}
+            {row.tags.length > 3 && <span className="so-tagMore">+{row.tags.length - 3}</span>}
           </span>
         )}
         {hint !== '' && <span className="so-cardHint" title={row.cwd || row.workspace?.path || ''}>{hint}</span>}
@@ -747,7 +750,7 @@ function SessionsPanel({
   const pinnedSessionIds = useWorkspaces(state => state.pinnedSessionIds);
   const workspaceItems = useWorkspaces(state => state.items);
   const [query, setQuery] = useState(viewState.query);
-  const [filterTags, setFilterTags] = useState(viewState.filterTags);
+  const [filterTag, setFilterTag] = useState(viewState.filterTag);
   const [tagEditor, setTagEditor] = useState(null);
   const [activeResultId, setActiveResultId] = useState(null);
   const [now, setNow] = useState(() => Date.now());
@@ -817,10 +820,7 @@ function SessionsPanel({
         const haystack = `${title} ${cwd} ${workspace === null ? '' : `${workspace.title ?? ''} ${workspace.path ?? ''}`} ${rowTags.join(' ')}`.toLowerCase();
         if (!haystack.includes(needle)) continue;
       }
-      if (filterTags.length > 0) {
-        const lowered = rowTags.map(tag => tag.toLowerCase());
-        if (!filterTags.every(tag => lowered.includes(tag))) continue;
-      }
+      if (filterTag !== null && !rowTags.some(tag => tag.toLowerCase() === filterTag)) continue;
       output.push({
         id,
         session: summary,
@@ -836,7 +836,7 @@ function SessionsPanel({
     }
     output.sort((left, right) => (Number(right.session.updatedAt) || 0) - (Number(left.session.updatedAt) || 0));
     return { rows: output, archivedHidden };
-  }, [sessions, archivedSet, pinnedSet, workspaceBySession, tags, showArchived, query, filterTags, statuses, now]);
+  }, [sessions, archivedSet, pinnedSet, workspaceBySession, tags, showArchived, query, filterTag, statuses, now]);
 
   const tagCounts = useMemo(() => {
     const map = new Map();
@@ -849,12 +849,10 @@ function SessionsPanel({
         map.set(key, entry);
       }
     }
-    for (const key of filterTags) {
-      if (!map.has(key)) map.set(key, { label: key, count: 0 });
-    }
+    if (filterTag !== null && !map.has(filterTag)) map.set(filterTag, { label: filterTag, count: 0 });
     return [...map.entries()]
       .sort((left, right) => right[1].count - left[1].count || left[1].label.localeCompare(right[1].label));
-  }, [sessions, tags, archivedSet, showArchived, filterTags]);
+  }, [sessions, tags, archivedSet, showArchived, filterTag]);
 
   const searching = query.trim() !== '';
 
@@ -992,17 +990,16 @@ function SessionsPanel({
 
   const updatePrefs = (patch) => savePrefs({ ...prefs, ...patch });
 
-  const toggleFilterTag = (key) => {
-    const next = filterTags.includes(key)
-      ? filterTags.filter(tag => tag !== key)
-      : [...filterTags, key];
-    viewState.filterTags = next;
-    setFilterTags(next);
+  const toggleFilterTag = (tag) => {
+    const key = tag.toLowerCase();
+    const next = filterTag === key ? null : key;
+    viewState.filterTag = next;
+    setFilterTag(next);
   };
 
   const clearFilters = () => {
-    viewState.filterTags = [];
-    setFilterTags([]);
+    viewState.filterTag = null;
+    setFilterTag(null);
   };
 
   const mutateTags = async (sessionId, operation) => {
@@ -1106,7 +1103,7 @@ function SessionsPanel({
         highlight={row.id === highlightId}
         handlers={handlers}
         onFilterTag={toggleFilterTag}
-        filterTags={filterTags}
+        filterTag={filterTag}
       />
       {tagEditor === row.id && (
         <TagEditor
@@ -1121,6 +1118,12 @@ function SessionsPanel({
     </Fragment>
   ));
 
+  const selectedTagLabel = filterTag === null
+    ? ''
+    : (tagCounts.find(([key]) => key === filterTag)?.[1].label ?? filterTag);
+  const emptyMessage = filterTag !== null
+    ? t('panel.noTagMatch', { tag: selectedTagLabel })
+    : t('panel.empty');
   const showEmpty = !searching && rows.rows.length === 0 && rows.archivedHidden === 0 && snapshot.status === 'ready';
 
   if (snapshot.status !== 'ready') {
@@ -1192,17 +1195,20 @@ function SessionsPanel({
           {tagCounts.length === 0
             ? <span className="so-hint">{t('panel.tipTagsShort')}</span>
             : (
-              <div className="so-tagScroll">
-                {tagCounts.map(([key, entry]) => (
-                  <TagChip
-                    key={key}
-                    tag={entry.label}
-                    active={filterTags.includes(key)}
-                    t={t}
-                    onClick={() => { toggleFilterTag(key); }}
-                  />
-                ))}
-                {filterTags.length > 0 && (
+              <div className="so-tagFilter">
+                <span className="so-filterLabel">{t('panel.tags')}</span>
+                <div className="so-tagScroll">
+                  {tagCounts.map(([key, entry]) => (
+                    <TagChip
+                      key={key}
+                      tag={entry.label}
+                      active={filterTag === key}
+                      t={t}
+                      onClick={() => { toggleFilterTag(key); }}
+                    />
+                  ))}
+                </div>
+                {filterTag !== null && (
                   <button type="button" className="so-mini" onClick={clearFilters}>{t('panel.clearFilters')}</button>
                 )}
               </div>
@@ -1225,7 +1231,7 @@ function SessionsPanel({
       {view === 'board' && !searching ? (
         <div className="so-board">
           {showEmpty
-            ? <div className="so-empty">{t('panel.empty')}</div>
+            ? <div className="so-empty">{emptyMessage}</div>
             : boardColumns.map(column => (
             <section className="so-column" key={column.key}>
               <div className="so-columnHead">
@@ -1239,7 +1245,7 @@ function SessionsPanel({
                     <>
                       {(column.pinned ?? []).map(row => (
                         <BoardCard key={row.id} row={row} t={t} tone={column.tone}
-                          onOpen={handlers.onOpen} onFilterTag={toggleFilterTag} filterTags={filterTags} />
+                          onOpen={handlers.onOpen} onFilterTag={toggleFilterTag} filterTag={filterTag} />
                       ))}
                       {column.rest > 0 && (
                         <div className="so-summaryCard">
@@ -1257,7 +1263,7 @@ function SessionsPanel({
                     ? <p className="so-columnEmpty">{t('panel.nothing')}</p>
                     : column.rows.map(row => (
                       <BoardCard key={row.id} row={row} t={t} tone={column.tone}
-                        onOpen={handlers.onOpen} onFilterTag={toggleFilterTag} filterTags={filterTags} />
+                        onOpen={handlers.onOpen} onFilterTag={toggleFilterTag} filterTag={filterTag} />
                     ))}
               </div>
             </section>
@@ -1309,7 +1315,7 @@ function SessionsPanel({
             ))}
           </>
         )}
-        {showEmpty && <div className="so-empty">{t('panel.empty')}</div>}
+        {showEmpty && <div className="so-empty">{emptyMessage}</div>}
         {!showEmpty && searching && rows.rows.length === 0 && <div className="so-empty">{t('panel.noMatch')}</div>}
       </div>
       )}
