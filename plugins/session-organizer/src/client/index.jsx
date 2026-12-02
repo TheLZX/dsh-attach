@@ -16,6 +16,7 @@ const NS = 'session-organizer';
 const STATE_URL = '/session-organizer/state';
 const PREFS_URL = '/session-organizer/prefs';
 const TAGS_URL = '/session-organizer/tags';
+const AGENTS_URL = '/session-organizer/agents';
 const SAVE_DEBOUNCE_MS = 400;
 const MAX_TAGS_PER_SESSION = 12;
 
@@ -71,6 +72,8 @@ const en = {
   'panel.unarchive': 'Unarchive',
   'panel.archived': 'Archived',
   'panel.unread': 'Unread',
+  'panel.agentsRunning': 'Subagents running',
+  'panel.agentsTitle': '{running} of {total} subagents running',
   'panel.archiveRunning': 'This session still has running work ({detail}). Stop it and archive?',
   'panel.runningWork': 'running work',
   'panel.count': '{count}',
@@ -129,6 +132,8 @@ const zh = {
   'panel.unarchive': '取消归档',
   'panel.archived': '已归档',
   'panel.unread': '未读',
+  'panel.agentsRunning': '子代理运行中',
+  'panel.agentsTitle': '{running}/{total} 个子代理在运行',
   'panel.archiveRunning': '该会话仍有运行中的工作（{detail}）。停止并归档吗？',
   'panel.runningWork': '运行中的工作',
   'panel.count': '{count}',
@@ -201,6 +206,7 @@ const STYLE = `
 .so-dot.running { background:var(--dsw-alias-state-success-primary); }
 .so-dot.pending { background:var(--dsw-alias-state-warn-primary); }
 .so-dot.unread { background:var(--dsw-alias-brand-primary); }
+.so-dot.agents { background:var(--dsw-alias-brand-primary); }
 .so-rowTitle { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .so-rowHint { flex:0 1 auto; max-width:28%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; color:var(--dsw-alias-label-secondary); }
 .so-rowTime { flex:none; font-size:11px; color:var(--dsw-alias-label-secondary); font-variant-numeric:tabular-nums; }
@@ -232,6 +238,8 @@ const STYLE = `
 .so-cardHint { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:10.5px; color:var(--dsw-alias-label-secondary); }
 .so-cardTime { flex:none; font-size:10.5px; color:var(--dsw-alias-label-secondary); font-variant-numeric:tabular-nums; }
 .so-cardPin { flex:none; font-size:10px; color:var(--dsw-alias-brand-primary); }
+.so-agentBadge { flex:none; padding:0 5px; height:16px; line-height:14px; border:1px solid var(--dsw-alias-border-l1); border-radius:999px; font-size:10px; color:var(--dsw-alias-label-secondary); font-variant-numeric:tabular-nums; }
+.so-agentBadge.on { border-color:var(--dsw-alias-brand-primary); color:var(--dsw-alias-brand-primary); }
 .so-summaryCard { flex:none; display:flex; flex-direction:column; gap:8px; padding:12px; border:1px dashed var(--dsw-alias-border-l2); border-radius:8px; color:var(--dsw-alias-label-secondary); font-size:12px; }
 .so-columnEmpty { padding:16px 6px; font-size:11px; color:var(--dsw-alias-label-secondary); }
 .so-empty { padding:48px 12px; text-align:center; color:var(--dsw-alias-label-secondary); font-size:13px; }
@@ -302,6 +310,13 @@ function basename(path) {
 /** @param {string} path @returns {string} */
 function displayPath(path) {
   return normalizeSlashes(path).replace(/^\/(?:Users|home)\/[^/]+/, '~');
+}
+
+/** Whether a row's own turn or any of its subagents is running. */
+function rowRunning(row) {
+  return row.status?.running === true
+    || row.session.running === true
+    || (row.agents?.running ?? 0) > 0;
 }
 
 /** @param {number} timestamp @param {number} now @returns {string} */
@@ -469,6 +484,18 @@ async function changeTags(sessionId, operation) {
   return tags;
 }
 
+/** Read root-session subagent counts; an unavailable route leaves the map empty. */
+async function fetchAgentCounts() {
+  try {
+    const response = await fetch(AGENTS_URL, { cache: 'no-store' });
+    if (!response.ok) return null;
+    const body = await response.json();
+    return isObject(body) && isObject(body.counts) ? body.counts : null;
+  } catch {
+    return null;
+  }
+}
+
 /** @param {number} size @returns {import('react').ReactNode} */
 function PanelIcon({ size }) {
   return (
@@ -591,14 +618,18 @@ function ArchiveGlyph() {
 /** One session row. */
 function SessionRow({ row, t, current, highlight = false, handlers, onFilterTag, filterTag }) {
   const status = row.status;
+  const ownRunning = status?.running === true || row.session.running === true;
+  const agentsRunning = (row.agents?.running ?? 0) > 0;
   const dotClass = status?.pendingInteraction !== undefined
     ? 'pending'
-    : status?.running === true || row.session.running === true
-      ? 'running'
-      : status?.completionUnread === true ? 'unread' : '';
+    : ownRunning ? 'running'
+      : agentsRunning ? 'agents'
+        : status?.completionUnread === true ? 'unread' : '';
   const indicator = dotClass === 'pending'
     ? t('panel.needs')
-    : dotClass === 'running' ? t('panel.active') : dotClass === 'unread' ? t('panel.unread') : '';
+    : dotClass === 'running' ? t('panel.active')
+      : dotClass === 'agents' ? t('panel.agentsRunning')
+        : dotClass === 'unread' ? t('panel.unread') : '';
   const hint = row.workspace !== null && row.workspace !== undefined
     ? String(row.workspace.title || basename(row.workspace.path ?? ''))
     : displayPath(row.cwd);
@@ -644,6 +675,12 @@ function SessionRow({ row, t, current, highlight = false, handlers, onFilterTag,
         </span>
       )}
       {hint !== '' && <span className="so-rowHint" title={row.cwd || row.workspace?.path || ''}>{hint}</span>}
+      {row.agents !== null && row.agents !== undefined && row.agents.running > 0 && (
+        <span className={`so-agentBadge${row.agents.running > 0 ? ' on' : ''}`}
+          title={t('panel.agentsTitle', { running: row.agents.running, total: row.agents.total })}>
+          {row.agents.running}/{row.agents.total}
+        </span>
+      )}
       <span className="so-rowTime">{relativeTime(row.session.updatedAt, row.now)}</span>
       <span className="so-rowActions" onClick={(event) => { event.stopPropagation(); }}
         onKeyDown={(event) => { event.stopPropagation(); }}>
@@ -702,6 +739,12 @@ function BoardCard({ row, t, tone, onOpen, onFilterTag, filterTag }) {
           </span>
         )}
         {hint !== '' && <span className="so-cardHint" title={row.cwd || row.workspace?.path || ''}>{hint}</span>}
+        {row.agents !== null && row.agents !== undefined && row.agents.running > 0 && (
+          <span className={`so-agentBadge${row.agents.running > 0 ? ' on' : ''}`}
+            title={t('panel.agentsTitle', { running: row.agents.running, total: row.agents.total })}>
+            {row.agents.running}/{row.agents.total}
+          </span>
+        )}
         <span className="so-cardTime">{relativeTime(row.session.updatedAt, row.now)}</span>
         {row.pinned && <span className="so-cardPin" title={t('panel.pinned')}>◆</span>}
       </div>
@@ -755,13 +798,25 @@ function SessionsPanel({
   const [activeResultId, setActiveResultId] = useState(null);
   const [now, setNow] = useState(() => Date.now());
   const [actionError, setActionError] = useState(null);
+  const [agentCounts, setAgentCounts] = useState({});
   const bodyRef = useRef(null);
 
   useEffect(() => {
     if (store.getSnapshot().status === 'idle') void loadState();
-    const onFocus = () => { void refreshTags(); };
+    let cancelled = false;
+    const refreshAgents = async () => {
+      const counts = await fetchAgentCounts();
+      if (!cancelled && counts !== null) setAgentCounts(counts);
+    };
+    void refreshAgents();
+    const timer = setInterval(refreshAgents, 15_000);
+    const onFocus = () => { void refreshTags(); void refreshAgents(); };
     window.addEventListener('focus', onFocus);
-    return () => { window.removeEventListener('focus', onFocus); };
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+    };
   }, []);
 
   useEffect(() => {
@@ -831,12 +886,13 @@ function SessionsPanel({
         archived,
         pinned: pinnedSet.has(id),
         status: statuses.get(id),
+        agents: agentCounts[id] ?? null,
         now,
       });
     }
     output.sort((left, right) => (Number(right.session.updatedAt) || 0) - (Number(left.session.updatedAt) || 0));
     return { rows: output, archivedHidden };
-  }, [sessions, archivedSet, pinnedSet, workspaceBySession, tags, showArchived, query, filterTag, statuses, now]);
+  }, [sessions, archivedSet, pinnedSet, workspaceBySession, tags, showArchived, query, filterTag, statuses, agentCounts, now]);
 
   const tagCounts = useMemo(() => {
     const map = new Map();
@@ -863,7 +919,7 @@ function SessionsPanel({
     const shown = new Set();
     for (const row of rows.rows) {
       if (row.status?.pendingInteraction !== undefined) { needs.push(row); shown.add(row.id); }
-      else if (row.status?.running === true || row.session.running === true) { active.push(row); shown.add(row.id); }
+      else if (rowRunning(row)) { active.push(row); shown.add(row.id); }
     }
     for (const row of rows.rows) {
       if (row.pinned && !shown.has(row.id)) pinned.push(row);
@@ -885,7 +941,7 @@ function SessionsPanel({
       let running = 0;
       for (const row of sectionRows) {
         if (row.status?.pendingInteraction !== undefined) pending += 1;
-        else if (row.status?.running === true || row.session.running === true) running += 1;
+        else if (rowRunning(row)) running += 1;
       }
       return { pending, running };
     };
@@ -958,7 +1014,7 @@ function SessionsPanel({
     const earlier = [];
     for (const row of rows.rows) {
       if (row.status?.pendingInteraction !== undefined) needs.push(row);
-      else if (row.status?.running === true || row.session.running === true) active.push(row);
+      else if (rowRunning(row)) active.push(row);
       else if (dayBucket(Number(row.session.updatedAt) || 0, now) === 'today') today.push(row);
       else earlier.push(row);
     }

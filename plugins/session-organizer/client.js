@@ -36,6 +36,7 @@ var NS = "session-organizer";
 var STATE_URL = "/session-organizer/state";
 var PREFS_URL = "/session-organizer/prefs";
 var TAGS_URL = "/session-organizer/tags";
+var AGENTS_URL = "/session-organizer/agents";
 var SAVE_DEBOUNCE_MS = 400;
 var MAX_TAGS_PER_SESSION = 12;
 var en = {
@@ -90,6 +91,8 @@ var en = {
   "panel.unarchive": "Unarchive",
   "panel.archived": "Archived",
   "panel.unread": "Unread",
+  "panel.agentsRunning": "Subagents running",
+  "panel.agentsTitle": "{running} of {total} subagents running",
   "panel.archiveRunning": "This session still has running work ({detail}). Stop it and archive?",
   "panel.runningWork": "running work",
   "panel.count": "{count}",
@@ -147,6 +150,8 @@ var zh = {
   "panel.unarchive": "\u53D6\u6D88\u5F52\u6863",
   "panel.archived": "\u5DF2\u5F52\u6863",
   "panel.unread": "\u672A\u8BFB",
+  "panel.agentsRunning": "\u5B50\u4EE3\u7406\u8FD0\u884C\u4E2D",
+  "panel.agentsTitle": "{running}/{total} \u4E2A\u5B50\u4EE3\u7406\u5728\u8FD0\u884C",
   "panel.archiveRunning": "\u8BE5\u4F1A\u8BDD\u4ECD\u6709\u8FD0\u884C\u4E2D\u7684\u5DE5\u4F5C\uFF08{detail}\uFF09\u3002\u505C\u6B62\u5E76\u5F52\u6863\u5417\uFF1F",
   "panel.runningWork": "\u8FD0\u884C\u4E2D\u7684\u5DE5\u4F5C",
   "panel.count": "{count}",
@@ -217,6 +222,7 @@ var STYLE = `
 .so-dot.running { background:var(--dsw-alias-state-success-primary); }
 .so-dot.pending { background:var(--dsw-alias-state-warn-primary); }
 .so-dot.unread { background:var(--dsw-alias-brand-primary); }
+.so-dot.agents { background:var(--dsw-alias-brand-primary); }
 .so-rowTitle { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .so-rowHint { flex:0 1 auto; max-width:28%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; color:var(--dsw-alias-label-secondary); }
 .so-rowTime { flex:none; font-size:11px; color:var(--dsw-alias-label-secondary); font-variant-numeric:tabular-nums; }
@@ -248,6 +254,8 @@ var STYLE = `
 .so-cardHint { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:10.5px; color:var(--dsw-alias-label-secondary); }
 .so-cardTime { flex:none; font-size:10.5px; color:var(--dsw-alias-label-secondary); font-variant-numeric:tabular-nums; }
 .so-cardPin { flex:none; font-size:10px; color:var(--dsw-alias-brand-primary); }
+.so-agentBadge { flex:none; padding:0 5px; height:16px; line-height:14px; border:1px solid var(--dsw-alias-border-l1); border-radius:999px; font-size:10px; color:var(--dsw-alias-label-secondary); font-variant-numeric:tabular-nums; }
+.so-agentBadge.on { border-color:var(--dsw-alias-brand-primary); color:var(--dsw-alias-brand-primary); }
 .so-summaryCard { flex:none; display:flex; flex-direction:column; gap:8px; padding:12px; border:1px dashed var(--dsw-alias-border-l2); border-radius:8px; color:var(--dsw-alias-label-secondary); font-size:12px; }
 .so-columnEmpty { padding:16px 6px; font-size:11px; color:var(--dsw-alias-label-secondary); }
 .so-empty { padding:48px 12px; text-align:center; color:var(--dsw-alias-label-secondary); font-size:13px; }
@@ -301,6 +309,9 @@ function basename(path) {
 }
 function displayPath(path) {
   return normalizeSlashes(path).replace(/^\/(?:Users|home)\/[^/]+/, "~");
+}
+function rowRunning(row) {
+  return row.status?.running === true || row.session.running === true || (row.agents?.running ?? 0) > 0;
 }
 function relativeTime(timestamp, now) {
   const value = Number.isFinite(timestamp) ? timestamp : 0;
@@ -445,6 +456,16 @@ async function changeTags(sessionId, operation) {
   }
   return tags;
 }
+async function fetchAgentCounts() {
+  try {
+    const response = await fetch(AGENTS_URL, { cache: "no-store" });
+    if (!response.ok) return null;
+    const body = await response.json();
+    return isObject(body) && isObject(body.counts) ? body.counts : null;
+  } catch {
+    return null;
+  }
+}
 function PanelIcon({ size }) {
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", { width: size, height: size, viewBox: "0 0 36 36", fill: "none", "aria-hidden": "true", children: [
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", { x: "7", y: "8", width: "22", height: "5", rx: "2.5", fill: "currentColor", opacity: "0.35" }),
@@ -552,8 +573,10 @@ function ArchiveGlyph() {
 }
 function SessionRow({ row, t, current, highlight = false, handlers, onFilterTag, filterTag }) {
   const status = row.status;
-  const dotClass = status?.pendingInteraction !== void 0 ? "pending" : status?.running === true || row.session.running === true ? "running" : status?.completionUnread === true ? "unread" : "";
-  const indicator = dotClass === "pending" ? t("panel.needs") : dotClass === "running" ? t("panel.active") : dotClass === "unread" ? t("panel.unread") : "";
+  const ownRunning = status?.running === true || row.session.running === true;
+  const agentsRunning = (row.agents?.running ?? 0) > 0;
+  const dotClass = status?.pendingInteraction !== void 0 ? "pending" : ownRunning ? "running" : agentsRunning ? "agents" : status?.completionUnread === true ? "unread" : "";
+  const indicator = dotClass === "pending" ? t("panel.needs") : dotClass === "running" ? t("panel.active") : dotClass === "agents" ? t("panel.agentsRunning") : dotClass === "unread" ? t("panel.unread") : "";
   const hint = row.workspace !== null && row.workspace !== void 0 ? String(row.workspace.title || basename(row.workspace.path ?? "")) : displayPath(row.cwd);
   const shownTags = row.tags.slice(0, 3);
   const overflow = row.tags.length - shownTags.length;
@@ -626,6 +649,18 @@ function SessionRow({ row, t, current, highlight = false, handlers, onFilterTag,
           }
         ),
         hint !== "" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "so-rowHint", title: row.cwd || row.workspace?.path || "", children: hint }),
+        row.agents !== null && row.agents !== void 0 && row.agents.running > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+          "span",
+          {
+            className: `so-agentBadge${row.agents.running > 0 ? " on" : ""}`,
+            title: t("panel.agentsTitle", { running: row.agents.running, total: row.agents.total }),
+            children: [
+              row.agents.running,
+              "/",
+              row.agents.total
+            ]
+          }
+        ),
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "so-rowTime", children: relativeTime(row.session.updatedAt, row.now) }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
           "span",
@@ -739,6 +774,18 @@ function BoardCard({ row, t, tone, onOpen, onFilterTag, filterTag }) {
             }
           ),
           hint !== "" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "so-cardHint", title: row.cwd || row.workspace?.path || "", children: hint }),
+          row.agents !== null && row.agents !== void 0 && row.agents.running > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+            "span",
+            {
+              className: `so-agentBadge${row.agents.running > 0 ? " on" : ""}`,
+              title: t("panel.agentsTitle", { running: row.agents.running, total: row.agents.total }),
+              children: [
+                row.agents.running,
+                "/",
+                row.agents.total
+              ]
+            }
+          ),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "so-cardTime", children: relativeTime(row.session.updatedAt, row.now) }),
           row.pinned && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "so-cardPin", title: t("panel.pinned"), children: "\u25C6" })
         ] })
@@ -794,14 +841,25 @@ function SessionsPanel({
   const [activeResultId, setActiveResultId] = (0, import_react.useState)(null);
   const [now, setNow] = (0, import_react.useState)(() => Date.now());
   const [actionError, setActionError] = (0, import_react.useState)(null);
+  const [agentCounts, setAgentCounts] = (0, import_react.useState)({});
   const bodyRef = (0, import_react.useRef)(null);
   (0, import_react.useEffect)(() => {
     if (store.getSnapshot().status === "idle") void loadState();
+    let cancelled = false;
+    const refreshAgents = async () => {
+      const counts = await fetchAgentCounts();
+      if (!cancelled && counts !== null) setAgentCounts(counts);
+    };
+    void refreshAgents();
+    const timer = setInterval(refreshAgents, 15e3);
     const onFocus = () => {
       void refreshTags();
+      void refreshAgents();
     };
     window.addEventListener("focus", onFocus);
     return () => {
+      cancelled = true;
+      clearInterval(timer);
       window.removeEventListener("focus", onFocus);
     };
   }, []);
@@ -873,12 +931,13 @@ function SessionsPanel({
         archived,
         pinned: pinnedSet.has(id),
         status: statuses.get(id),
+        agents: agentCounts[id] ?? null,
         now
       });
     }
     output.sort((left, right) => (Number(right.session.updatedAt) || 0) - (Number(left.session.updatedAt) || 0));
     return { rows: output, archivedHidden };
-  }, [sessions, archivedSet, pinnedSet, workspaceBySession, tags, showArchived, query, filterTag, statuses, now]);
+  }, [sessions, archivedSet, pinnedSet, workspaceBySession, tags, showArchived, query, filterTag, statuses, agentCounts, now]);
   const tagCounts = (0, import_react.useMemo)(() => {
     const map = /* @__PURE__ */ new Map();
     for (const summary of sessions) {
@@ -903,7 +962,7 @@ function SessionsPanel({
       if (row.status?.pendingInteraction !== void 0) {
         needs.push(row);
         shown.add(row.id);
-      } else if (row.status?.running === true || row.session.running === true) {
+      } else if (rowRunning(row)) {
         active.push(row);
         shown.add(row.id);
       }
@@ -926,7 +985,7 @@ function SessionsPanel({
       let running = 0;
       for (const row of sectionRows) {
         if (row.status?.pendingInteraction !== void 0) pending += 1;
-        else if (row.status?.running === true || row.session.running === true) running += 1;
+        else if (rowRunning(row)) running += 1;
       }
       return { pending, running };
     };
@@ -999,7 +1058,7 @@ function SessionsPanel({
     const earlier = [];
     for (const row of rows.rows) {
       if (row.status?.pendingInteraction !== void 0) needs.push(row);
-      else if (row.status?.running === true || row.session.running === true) active.push(row);
+      else if (rowRunning(row)) active.push(row);
       else if (dayBucket(Number(row.session.updatedAt) || 0, now) === "today") today.push(row);
       else earlier.push(row);
     }
