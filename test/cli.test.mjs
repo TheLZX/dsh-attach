@@ -136,8 +136,15 @@ test('keeps exec-only options unavailable to --acp', () => {
   usageError(['--acp', '--exec-timeout', '5'], /--exec-timeout is not available with --acp/u);
   usageError(['--acp', '--preset', 'minimal'], /--preset is not available with --acp/u);
   usageError(['--acp', '--title', 't'], /--title is not available with --acp/u);
+  usageError(['--acp', '--tag', 't'], /--tag is not available with --acp/u);
   usageError(['--acp', '-o', 'out.md'], /--output is not available with --acp/u);
   usageError(['--acp', '--json'], /--json requires --exec or --list/u);
+});
+
+test('parses repeatable and comma-separated --tag values', () => {
+  const options = parseArgs(['--exec', '-p', 'x', '--tag', 'nightly', '--tag', 'review, wip']);
+  assert.deepEqual(options.tags, ['nightly', 'review', 'wip']);
+  assert.throws(() => parseArgs(['--exec', '-p', 'x', '--tag', ' , ']), /--tag needs/u);
 });
 
 test('rejects every exec-only flag outside --exec', () => {
@@ -148,6 +155,7 @@ test('rejects every exec-only flag outside --exec', () => {
     [['--model', 'p/m'], /--model requires --exec/u],
     [['--preset', 'minimal'], /--preset requires --exec/u],
     [['--title', 'nightly'], /--title requires --exec/u],
+    [['--tag', 'nightly'], /--tag requires --exec/u],
     [['--prompt-file', 'prompt.md'], /--prompt-file requires --exec/u],
     [['--output', 'answer.md'], /--output requires --exec/u],
     [['--exec-timeout', '5'], /--exec-timeout requires --exec/u],
@@ -169,6 +177,7 @@ test('validates exec flag values and incompatibilities', () => {
   usageError(['--exec', '-p', 'x', '--permission', 'root'], /--permission must be one of/u);
   usageError(['--exec', '-p', 'x', '--model', 'no-slash'], /provider\/model/u);
   usageError(['--exec', '-p', 'x', '--title', '   '], /--title needs/u);
+  usageError(['--exec', '-p', 'x', '--tag', '   '], /--tag needs/u);
   usageError(['--exec', '-p', 'x', '--preset', '  '], /--preset needs/u);
   usageError(['--exec', '-p', 'x', '--allow-dir', '  '], /--allow-dir needs/u);
   usageError(['--exec', '-p', 'x', '-o', '  '], /--output needs/u);
@@ -541,6 +550,21 @@ test('--output writes the final text and creates parent directories', async () =
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test('passes --tag through to the exec runner', async () => {
+  let received;
+  const code = await runExecCommand({}, { exec: true, tags: ['nightly', 'review'] }, {
+    prompt: 'work',
+    stdout: capture().stream,
+    stderr: capture().stream,
+    runner: async (_client, options) => {
+      received = options;
+      return baseResult({ text: 'done' });
+    },
+  });
+  assert.equal(code, 0);
+  assert.deepEqual(received.tags, ['nightly', 'review']);
 });
 
 test('--output writes nothing for an empty final text', async () => {

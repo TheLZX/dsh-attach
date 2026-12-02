@@ -72,6 +72,13 @@ Session created by exec.
 
 `--title <text>` renames the Session after it opens and before the prompt.
 
+`--tag <name>` tags the Session through the session-organizer plugin before the
+prompt. Repeat the flag or pass a comma-separated list; names are trimmed and
+de-duplicated case-insensitively, and each is limited to 32 characters. Tags
+also apply when `-s/--session` resumes an existing Session. A Host without the
+plugin, or one that predates the `session.tags` route, only prints a warning
+and runs the prompt untagged.
+
 ### Prompt and output files
 
 ```sh

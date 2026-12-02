@@ -62,6 +62,8 @@ function fakeClient({ sessionId = 's1', items = [], onPrompt } = {}) {
         return { selection: { provider: params.provider, model: params.model } };
       case 'session.rename':
         return { renamed: true };
+      case 'session.tags':
+        return { supported: true, sessionId: params.sessionId, tags: params.add ?? [] };
       default:
         throw new Error(`unexpected request ${method}`);
     }
@@ -133,6 +135,74 @@ test('reuses an idle session', async () => {
   assert.equal(result.text, 'continued');
   assert.equal(client.requests[0].method, 'session.list');
   assert.equal(client.requests[1].method, 'session.open');
+});
+
+test('tags the resolved session before prompting', async () => {
+  const client = fakeClient({
+    sessionId: 'tagged',
+    onPrompt: (fake) => {
+      frame(fake, 'tagged', 'turn/start', { turn: 1 });
+      assistant(fake, 'tagged', 'done');
+      finish(fake, 'tagged');
+    },
+  });
+  const result = await runExec(client, { prompt: 'work', tags: [' Review ', 'nightly', 'review'] });
+  assert.equal(result.ok, true);
+  const tagCall = client.requests.find((entry) => entry.method === 'session.tags');
+  assert.deepEqual(tagCall?.params, { sessionId: 'tagged', add: ['Review', 'nightly'] });
+  const tagIndex = client.requests.indexOf(tagCall);
+  const promptIndex = client.requests.findIndex((entry) => entry.method === 'session.prompt');
+  assert.ok(tagIndex >= 0 && tagIndex < promptIndex);
+});
+
+test('warns instead of failing when the Host has no organizer plugin', async () => {
+  const warnings = [];
+  const client = fakeClient({
+    sessionId: 'plain',
+    onPrompt: (fake) => {
+      frame(fake, 'plain', 'turn/start', { turn: 1 });
+      assistant(fake, 'plain', 'done');
+      finish(fake, 'plain');
+    },
+  });
+  const original = client.request;
+  client.request = async (method, params = {}) => (method === 'session.tags'
+    ? { supported: false, sessionId: params.sessionId, tags: [] }
+    : original(method, params));
+  const result = await runExec(client, { prompt: 'work', tags: ['x'], warn: (line) => warnings.push(line) });
+  assert.equal(result.ok, true);
+  assert.ok(warnings.some((line) => line.includes('session-organizer')));
+});
+
+test('warns instead of failing when the Host predates the tag route', async () => {
+  const warnings = [];
+  const client = fakeClient({
+    sessionId: 'older',
+    onPrompt: (fake) => {
+      frame(fake, 'older', 'turn/start', { turn: 1 });
+      assistant(fake, 'older', 'done');
+      finish(fake, 'older');
+    },
+  });
+  const original = client.request;
+  client.request = async (method, params = {}) => {
+    if (method === 'session.tags') {
+      throw Object.assign(new Error('unknown attach method: session.tags'), { code: 'attach/unknown-method' });
+    }
+    return original(method, params);
+  };
+  const result = await runExec(client, { prompt: 'work', tags: ['x'], warn: (line) => warnings.push(line) });
+  assert.equal(result.ok, true);
+  assert.ok(warnings.some((line) => line.includes('does not support session tags')));
+});
+
+test('rejects an over-long tag before touching the Host', async () => {
+  const client = fakeClient();
+  await assert.rejects(
+    runExec(client, { prompt: 'work', tags: ['x'.repeat(33)] }),
+    (error) => error?.code === 'attach/exec-tag',
+  );
+  assert.deepEqual(client.requests, []);
 });
 
 test('rejects a session that is already running', async () => {

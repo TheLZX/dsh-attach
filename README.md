@@ -127,8 +127,8 @@ and generic-client examples.
   `--jsonl` give dispatchers results and streaming progress (text/reasoning
   deltas, tool calls with bounded arguments, tool results, interactions), the
   session id is printed early so a timeout or `SIGTERM` can resume with `-s`,
-  and `--allow-dir`, `--permission`, `--model`, `--preset`, `--title`, `-f`,
-  and `-o` scope the run. `--list --json` lists sessions with pending/unread
+  and `--allow-dir`, `--permission`, `--model`, `--preset`, `--title`,
+  `--tag` (session-organizer tags), `-f`, and `-o` scope the run. `--list --json` lists sessions with pending/unread
   status when the Host supports it, `--models [--json]`
   prints the Host model catalog, and `--approval-rules` (including `@default`)
   scopes approvals.

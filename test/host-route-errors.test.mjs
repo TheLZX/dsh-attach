@@ -475,3 +475,38 @@ test('subagent continuation and interruption map runtime failures', async () => 
     assert.equal((await client.request('subagent.interrupt', { childId: 'child-1' })).supported, false);
   });
 });
+
+test('session tags degrade without the organizer and forward through its service', async () => {
+  await withAttachHost(async ({ client, services }) => {
+    assert.deepEqual(await client.request('session.tags', { sessionId: 's1', add: ['Review'] }), {
+      supported: false,
+      sessionId: 's1',
+      tags: [],
+    });
+
+    const calls = [];
+    services.sessionOrganizerTags = {
+      async add(sessionId, tags) {
+        calls.push({ sessionId, tags });
+        return ['Review', 'nightly'];
+      },
+      async get() {
+        return ['Review', 'nightly'];
+      },
+    };
+    assert.deepEqual(await client.request('session.tags', { sessionId: 's1', add: [' Review ', 'nightly'] }), {
+      supported: true,
+      sessionId: 's1',
+      tags: ['Review', 'nightly'],
+    });
+    assert.deepEqual(calls, [{ sessionId: 's1', tags: ['Review', 'nightly'] }]);
+    assert.deepEqual(await client.request('session.tags', { sessionId: 's1' }), {
+      supported: true,
+      sessionId: 's1',
+      tags: ['Review', 'nightly'],
+    });
+
+    const described = await client.request('host.describe');
+    assert.ok(described.host.capabilities.includes('session.tags'));
+  });
+});

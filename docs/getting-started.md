@@ -120,6 +120,7 @@ The TUI needs a TTY; use `--list` or `--exec` in scripts.
 | `--model <provider/model>` | With `--exec` or `--acp`, select the provider/model. |
 | `--preset <id>` | With `--exec`, create the new Session with this agent preset; incompatible with `--session`. |
 | `--title <text>` | With `--exec`, rename the Session before the prompt. |
+| `--tag <name>` | With `--exec`, tag the Session (repeatable or comma-separated) through the session-organizer plugin; a Host without it warns and continues. |
 | `--endpoint <file>` | Use a specific endpoint descriptor. |
 | `--socket <path>` | Connect to a socket or named pipe; needs `--token`. |
 | `--token <token>` | Token for `--socket`. |
