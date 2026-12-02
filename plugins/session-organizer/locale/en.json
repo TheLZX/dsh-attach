@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Session organizer",
+    "description": "A full-page Sessions panel that organizes sessions by state and time, and filters or groups them by tags and by the DSH workspace each session belongs to. Tag sessions inline, or from another plugin through the sessionOrganizerTags service. Tags and view preferences are saved to ~/.dsh/session-organizer/state.json; DSH's workspaces and session logs stay read-only."
+  }
+}

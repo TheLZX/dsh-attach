@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "会话面板",
+    "description": "整页的「会话」面板：按状态和时间组织会话，并可按标签以及会话所属的 DSH 工作区过滤/分组。可以在行内打标签，其他插件也可以通过 sessionOrganizerTags 服务写入。标签与视图偏好保存在 ~/.dsh/session-organizer/state.json；DSH 的工作区与会话日志只读。"
+  }
+}

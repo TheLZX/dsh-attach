@@ -1,0 +1,41 @@
+{
+  "name": "dsh-session-organizer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Organize sessions by state and time in a full-page panel, filtered and grouped by tags and DSH workspaces.",
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-workspace",
+        "@deepseek-ai/dsh-client-ui-sidebar"
+      ]
+    }
+  },
+  "engines": {
+    "dsh": "^0.2.3-alpha.2"
+  },
+  "scripts": {
+    "build": "node scripts/build-client.mjs"
+  }
+}

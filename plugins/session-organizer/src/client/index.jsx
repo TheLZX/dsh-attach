@@ -1,0 +1,1241 @@
+/**
+ * `dsh-session-organizer` Client half.
+ *
+ * One full-page Sessions panel plus its sidebar launcher. Sessions are the
+ * only entities: the page organizes them by state and time, and uses two
+ * read-only attributes for filtering and grouping — caller/user tags (owned by
+ * this plugin) and the DSH Workspace a session belongs to (read from DSH).
+ *
+ * Nothing here writes DSH state: pin/archive/open/rename use public actions,
+ * and tags live in `~/.dsh/session-organizer/state.json`.
+ */
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+
+const PANEL_ID = 'session-organizer';
+const NS = 'session-organizer';
+const STATE_URL = '/session-organizer/state';
+const PREFS_URL = '/session-organizer/prefs';
+const TAGS_URL = '/session-organizer/tags';
+const SAVE_DEBOUNCE_MS = 400;
+const MAX_TAGS_PER_SESSION = 12;
+
+const en = {
+  'panel.label': 'All sessions',
+  'shortcut.open': 'Open all sessions',
+  'panel.title': 'Sessions',
+  'panel.searchPlaceholder': 'Filter by title, tag, workspace or folder…',
+  'panel.showArchived': 'Show archived',
+  'panel.groupBy': 'Group by',
+  'panel.group.day': 'Timeline',
+  'panel.group.tag': 'Tags',
+  'panel.group.workspace': 'Workspace',
+  'panel.group.none': 'Flat',
+  'panel.day.today': 'Today',
+  'panel.day.yesterday': 'Yesterday',
+  'panel.day.week': 'Last 7 days',
+  'panel.day.earlier': 'Earlier',
+  'panel.untagged': 'Untagged',
+  'panel.noWorkspace': 'No workspace',
+  'panel.allSessions': 'All sessions',
+  'panel.tags': 'Tags',
+  'panel.filters': 'Filters',
+  'panel.open': 'Open',
+  'panel.noTags': 'No tags yet',
+  'panel.tipTagsShort': 'No tags yet — click the tag icon on a row to add one.',
+  'panel.clearFilters': 'Clear',
+  'panel.addTag': 'Add',
+  'panel.tagPlaceholder': 'Add tag…',
+  'panel.done': 'Done',
+  'panel.removeTag': 'Remove tag {tag}',
+  'panel.tag': 'Tag',
+  'panel.needs': 'Needs you',
+  'panel.active': 'Active',
+  'panel.pinned': 'Pinned',
+  'panel.results': 'Results',
+  'panel.empty': 'No sessions yet.',
+  'panel.noMatch': 'No session matches this filter.',
+  'panel.loading': 'Loading…',
+  'panel.retry': 'Retry',
+  'panel.loadFailed': 'Sessions could not be loaded; tags stay in this page until it closes.',
+  'panel.saveFailed': 'View preferences could not be saved: {message}',
+  'panel.actionFailed': 'Action failed: {message}',
+  'panel.pin': 'Pin',
+  'panel.unpin': 'Unpin',
+  'panel.archive': 'Archive',
+  'panel.unarchive': 'Unarchive',
+  'panel.archived': 'Archived',
+  'panel.unread': 'Unread',
+  'panel.archiveRunning': 'This session still has running work ({detail}). Stop it and archive?',
+  'panel.runningWork': 'running work',
+  'panel.count': '{count}',
+  'panel.hiddenArchived': '{count} archived hidden',
+};
+
+const zh = {
+  'panel.label': '全部会话',
+  'shortcut.open': '打开全部会话',
+  'panel.title': '会话',
+  'panel.searchPlaceholder': '按标题、标签、工作区或目录过滤…',
+  'panel.showArchived': '显示已归档',
+  'panel.groupBy': '分组',
+  'panel.group.day': '时间线',
+  'panel.group.tag': '标签',
+  'panel.group.workspace': '工作区',
+  'panel.group.none': '全部',
+  'panel.day.today': '今天',
+  'panel.day.yesterday': '昨天',
+  'panel.day.week': '最近 7 天',
+  'panel.day.earlier': '更早',
+  'panel.untagged': '无标签',
+  'panel.noWorkspace': '无工作区',
+  'panel.allSessions': '全部会话',
+  'panel.tags': '标签',
+  'panel.filters': '筛选',
+  'panel.open': '打开',
+  'panel.noTags': '还没有标签',
+  'panel.tipTagsShort': '还没有标签——点会话行上的标签图标添加。',
+  'panel.clearFilters': '清除',
+  'panel.addTag': '添加',
+  'panel.tagPlaceholder': '添加标签…',
+  'panel.done': '完成',
+  'panel.removeTag': '移除标签 {tag}',
+  'panel.tag': '标签',
+  'panel.needs': '等待你处理',
+  'panel.active': '进行中',
+  'panel.pinned': '已固定',
+  'panel.results': '搜索结果',
+  'panel.empty': '还没有会话。',
+  'panel.noMatch': '没有匹配的会话。',
+  'panel.loading': '正在加载…',
+  'panel.retry': '重试',
+  'panel.loadFailed': '无法加载会话；标签只保存在当前页面。',
+  'panel.saveFailed': '视图偏好保存失败：{message}',
+  'panel.actionFailed': '操作失败：{message}',
+  'panel.pin': '固定',
+  'panel.unpin': '取消固定',
+  'panel.archive': '归档',
+  'panel.unarchive': '取消归档',
+  'panel.archived': '已归档',
+  'panel.unread': '未读',
+  'panel.archiveRunning': '该会话仍有运行中的工作（{detail}）。停止并归档吗？',
+  'panel.runningWork': '运行中的工作',
+  'panel.count': '{count}',
+  'panel.hiddenArchived': '已隐藏 {count} 个归档会话',
+};
+
+export const inject = ['slots', 'sessions', 'uiWorkspace', 'locale', 'layout', 'shortcuts'];
+
+const STYLE = `
+.so-page { height:100%; min-height:0; display:flex; flex-direction:column; color:var(--dsw-alias-label-primary); font-size:13px; }
+.so-head { flex:none; display:flex; flex-direction:column; gap:10px; padding:max(20px, var(--dsh-frame-top-clearance, 20px)) clamp(16px,4vw,40px) 12px; border-bottom:1px solid var(--dsw-alias-border-l1); }
+.so-headRow { display:flex; align-items:center; flex-wrap:wrap; row-gap:8px; gap:10px; min-width:0; }
+.so-searchWrap { position:relative; flex:1 1 260px; max-width:440px; min-width:200px; display:flex; align-items:center; }
+.so-searchIcon { position:absolute; left:9px; top:50%; transform:translateY(-50%); width:13px; height:13px; color:var(--dsw-alias-label-secondary); pointer-events:none; }
+.so-segment { display:flex; flex-wrap:wrap; gap:4px; }
+.so-segmentButton { height:24px; padding:0 8px; border:1px solid var(--dsw-alias-border-l1); border-radius:5px; background:transparent; color:var(--dsw-alias-label-secondary); font:inherit; font-size:11px; cursor:pointer; }
+.so-segmentButton.active { border-color:var(--dsw-alias-brand-primary); color:var(--dsw-alias-brand-primary); }
+.so-hint { margin:0; font-size:12px; color:var(--dsw-alias-label-secondary); }
+.so-toneDot { flex:none; width:6px; height:6px; border-radius:50%; }
+.so-toneDot.warn { background:var(--dsw-alias-state-warn-primary); }
+.so-toneDot.ok { background:var(--dsw-alias-state-success-primary); }
+.so-toneDot.brand { background:var(--dsw-alias-brand-primary); }
+.so-row.highlight { background:var(--dsw-alias-bg-layer-2); outline:1px solid var(--dsw-alias-border-l2); outline-offset:-1px; }
+.so-viewRow { display:flex; align-items:center; flex-wrap:wrap; row-gap:6px; gap:10px; min-width:0; }
+.so-tagScroll { display:flex; align-items:center; gap:6px; flex:1 1 auto; min-width:0; overflow-x:auto; padding-bottom:2px; }
+.so-rowActions { display:inline-flex; align-items:center; gap:2px; flex:none; opacity:.4; }
+.so-row:hover .so-rowActions, .so-row:focus-within .so-rowActions { opacity:1; }
+@media (hover:none) { .so-rowActions { opacity:1; } }
+@media (max-width: 720px) { .so-rowHint { display:none; } .so-tags { max-width:40%; } }
+.so-iconButton { display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px; padding:0; border:0; border-radius:5px; background:transparent; color:var(--dsw-alias-label-secondary); cursor:pointer; }
+.so-iconButton:hover { background:var(--dsw-alias-bg-base); color:var(--dsw-alias-label-primary); }
+.so-title { margin:0; font-size:16px; font-weight:600; line-height:22px; }
+.so-count { font-size:12px; color:var(--dsw-alias-label-secondary); }
+.so-spacer { flex:1 1 auto; }
+.so-field { display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--dsw-alias-label-secondary); white-space:nowrap; }
+.so-button { display:inline-flex; align-items:center; gap:5px; height:26px; padding:0 9px; border:1px solid var(--dsw-alias-border-l1); border-radius:6px; background:var(--dsw-alias-bg-layer-1); color:inherit; font:inherit; font-size:12px; cursor:pointer; white-space:nowrap; }
+.so-button:hover { background:var(--dsw-alias-bg-layer-2); }
+.so-button:disabled { opacity:.5; cursor:default; }
+.so-check { display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--dsw-alias-label-secondary); cursor:pointer; user-select:none; white-space:nowrap; }
+.so-check input { margin:0; accent-color:var(--dsw-alias-brand-primary); }
+.so-select { height:26px; padding:0 6px; border:1px solid var(--dsw-alias-border-l1); border-radius:6px; background:var(--dsw-alias-bg-layer-1); color:var(--dsw-alias-label-primary); font:inherit; font-size:12px; }
+.so-search { flex:1 1 auto; min-width:0; width:100%; height:30px; padding:0 10px 0 30px; border:1px solid var(--dsw-alias-border-l1); border-radius:6px; background:var(--dsw-alias-bg-layer-1); color:var(--dsw-alias-label-primary); font:inherit; font-size:13px; }
+.so-search:focus { border-color:var(--dsw-alias-brand-primary); }
+.so-filterRow { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.so-filterLabel { font-size:11px; color:var(--dsw-alias-label-secondary); }
+.so-notice { margin:0; font-size:12px; color:var(--dsw-alias-state-error-primary); }
+.so-notice.muted { color:var(--dsw-alias-label-secondary); }
+.so-body { flex:1 1 auto; min-height:0; overflow:auto; padding:8px clamp(10px,3vw,30px) 40px; }
+.so-section { margin-top:12px; }
+.so-sectionHead { display:flex; align-items:center; gap:6px; width:100%; padding:5px 8px; border:0; border-radius:6px; background:transparent; color:inherit; font:inherit; text-align:left; }
+.so-sectionHead:hover { background:var(--dsw-alias-bg-layer-2); }
+.so-chevronButton { flex:none; display:inline-flex; align-items:center; justify-content:center; width:20px; height:20px; padding:0; border:0; border-radius:4px; background:transparent; color:var(--dsw-alias-label-secondary); cursor:pointer; }
+.so-chevronButton:hover { background:var(--dsw-alias-bg-base); color:var(--dsw-alias-label-primary); }
+.so-chevron { flex:none; width:12px; height:12px; transition:transform .12s ease; }
+.so-chevron.collapsed { transform:rotate(-90deg); }
+.so-chevronSpacer { flex:none; width:20px; height:20px; }
+.so-sectionTitle { font-size:12px; font-weight:600; letter-spacing:.02em; }
+.so-sectionHead.virtual .so-sectionTitle { font-size:11px; letter-spacing:.07em; text-transform:uppercase; color:var(--dsw-alias-label-secondary); }
+.so-sectionPath { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; color:var(--dsw-alias-label-secondary); }
+.so-sectionCount { flex:none; font-size:11px; color:var(--dsw-alias-label-secondary); font-variant-numeric:tabular-nums; }
+.so-sectionFlag { flex:none; min-width:15px; height:15px; padding:0 3px; border:1px solid currentColor; border-radius:999px; font-size:10px; line-height:13px; text-align:center; font-variant-numeric:tabular-nums; }
+.so-sectionFlag.warn { color:var(--dsw-alias-state-warn-primary); }
+.so-sectionFlag.ok { color:var(--dsw-alias-state-success-primary); }
+.so-rows { display:flex; flex-direction:column; }
+.so-row { display:flex; align-items:center; gap:8px; min-width:0; padding:5px 8px 5px 24px; border-radius:6px; cursor:pointer; }
+.so-row:hover { background:var(--dsw-alias-bg-layer-2); }
+.so-row.current { background:var(--dsw-alias-bg-layer-2); }
+.so-dot { flex:none; width:7px; height:7px; border-radius:50%; background:var(--dsw-alias-state-idle-primary); }
+.so-dot.running { background:var(--dsw-alias-state-success-primary); }
+.so-dot.pending { background:var(--dsw-alias-state-warn-primary); }
+.so-dot.unread { background:var(--dsw-alias-brand-primary); }
+.so-rowTitle { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.so-rowHint { flex:0 1 auto; max-width:28%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; color:var(--dsw-alias-label-secondary); }
+.so-rowTime { flex:none; font-size:11px; color:var(--dsw-alias-label-secondary); font-variant-numeric:tabular-nums; }
+.so-mini { height:22px; padding:0 6px; border:0; border-radius:5px; background:transparent; color:var(--dsw-alias-label-secondary); font:inherit; font-size:11px; cursor:pointer; white-space:nowrap; }
+.so-mini:hover { background:var(--dsw-alias-bg-base); color:var(--dsw-alias-label-primary); }
+.so-tags { display:flex; align-items:center; gap:4px; flex:none; max-width:30%; overflow:hidden; }
+.so-tag { display:inline-flex; align-items:center; gap:2px; height:18px; padding:0 6px; border:1px solid var(--dsw-alias-border-l1); border-radius:999px; background:transparent; color:var(--dsw-alias-label-secondary); font:inherit; font-size:11px; cursor:pointer; white-space:nowrap; }
+.so-tag:hover { color:var(--dsw-alias-label-primary); border-color:var(--dsw-alias-border-l2); }
+.so-tag.active { color:var(--dsw-alias-brand-primary); border-color:var(--dsw-alias-brand-primary); }
+.so-tagLabel { border:0; background:transparent; color:inherit; font:inherit; font-size:11px; cursor:pointer; padding:0; }
+.so-tagRemove { border:0; background:transparent; color:inherit; font:inherit; font-size:11px; cursor:pointer; padding:0 0 0 2px; }
+.so-tagMore { flex:none; font-size:10px; color:var(--dsw-alias-label-secondary); }
+.so-tagEditor { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:4px 8px 8px 32px; }
+.so-tagInput { height:24px; min-width:120px; padding:0 8px; border:1px solid var(--dsw-alias-brand-primary); border-radius:5px; background:var(--dsw-alias-bg-base); color:var(--dsw-alias-label-primary); font:inherit; font-size:12px; }
+.so-empty { padding:48px 12px; text-align:center; color:var(--dsw-alias-label-secondary); font-size:13px; }
+.so-search:focus-visible, .so-button:focus-visible, .so-mini:focus-visible, .so-chevronButton:focus-visible, .so-row:focus-visible, .so-select:focus-visible, .so-tag:focus-visible, .so-tagInput:focus-visible { outline:2px solid var(--dsw-alias-brand-primary); outline-offset:1px; }
+`;
+
+/** Panel view state that survives opening a session and coming back. */
+const viewState = { query: '', scrollTop: 0, filterTags: [] };
+
+const store = {
+  snapshot: { status: 'idle', state: null, error: null, loadError: null, writable: false },
+  listeners: new Set(),
+  subscribe(listener) {
+    store.listeners.add(listener);
+    return () => { store.listeners.delete(listener); };
+  },
+  getSnapshot() {
+    return store.snapshot;
+  },
+  update(patch) {
+    store.snapshot = { ...store.snapshot, ...patch };
+    for (const listener of [...store.listeners]) listener();
+  },
+};
+
+/** @param {unknown} value @returns {boolean} */
+function isObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/** @param {unknown} value @returns {string} */
+function text(value) {
+  return typeof value === 'string' ? value : '';
+}
+
+/** @param {unknown} value @returns {string} */
+function normalizeTag(value) {
+  return String(value ?? '').trim().replace(/^#+/, '').replace(/\s+/g, '-').slice(0, 32);
+}
+
+/** @param {readonly string[]} existing @param {readonly unknown[]} add @param {readonly unknown[]} remove @returns {string[]} */
+function mergeTags(existing, add, remove) {
+  const removed = new Set((Array.isArray(remove) ? remove : [])
+    .map(tag => normalizeTag(tag).toLowerCase())
+    .filter(tag => tag !== ''));
+  const next = (Array.isArray(existing) ? existing : []).filter(tag => !removed.has(tag.toLowerCase()));
+  for (const raw of Array.isArray(add) ? add : []) {
+    const tag = normalizeTag(raw);
+    if (tag === '') continue;
+    if (next.some(existingTag => existingTag.toLowerCase() === tag.toLowerCase())) continue;
+    next.push(tag);
+    if (next.length >= MAX_TAGS_PER_SESSION) break;
+  }
+  return next;
+}
+
+/** @param {string} path @returns {string} */
+function normalizeSlashes(path) {
+  return path.replace(/\\/g, '/');
+}
+
+/** @param {string} path @returns {string} */
+function basename(path) {
+  const parts = normalizeSlashes(path).split('/').filter(part => part !== '');
+  return parts.length === 0 ? path : parts[parts.length - 1];
+}
+
+/** @param {string} path @returns {string} */
+function displayPath(path) {
+  return normalizeSlashes(path).replace(/^\/(?:Users|home)\/[^/]+/, '~');
+}
+
+/** @param {number} timestamp @param {number} now @returns {string} */
+function relativeTime(timestamp, now) {
+  const value = Number.isFinite(timestamp) ? timestamp : 0;
+  if (value <= 0) return '';
+  const seconds = Math.max(0, Math.round((now - value) / 1000));
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours}h`;
+  const days = Math.round(hours / 24);
+  if (days < 30) return `${days}d`;
+  const months = Math.round(days / 30);
+  if (months < 12) return `${months}mo`;
+  return `${Math.round(months / 12)}y`;
+}
+
+/** @param {number} timestamp @param {number} now @returns {'today'|'yesterday'|'week'|'earlier'} */
+function dayBucket(timestamp, now) {
+  const start = new Date(now);
+  start.setHours(0, 0, 0, 0);
+  const today = start.getTime();
+  if (timestamp >= today) return 'today';
+  if (timestamp >= today - 86_400_000) return 'yesterday';
+  if (timestamp >= today - 7 * 86_400_000) return 'week';
+  return 'earlier';
+}
+
+/** @param {unknown} value @param {boolean} [resetCollapsed] @returns {{ archived: boolean, groupBy: string, collapsed: string[] }} */
+function normalizePrefs(value, resetCollapsed = false) {
+  const prefs = isObject(value) ? value : {};
+  const groupBy = ['day', 'tag', 'workspace', 'none'].includes(prefs.groupBy) ? prefs.groupBy : 'day';
+  const collapsed = resetCollapsed
+    ? ['day:earlier']
+    : Array.isArray(prefs.collapsed)
+      ? prefs.collapsed.filter(key => typeof key === 'string' && key !== '').slice(0, 100)
+      : ['day:earlier'];
+  return { archived: prefs.archived === true, groupBy, collapsed };
+}
+
+/** @returns {object} */
+function emptyState() {
+  return {
+    version: 2,
+    tags: {},
+    prefs: { archived: false, groupBy: 'day', collapsed: ['day:earlier'] },
+    updatedAt: 0,
+  };
+}
+
+/** @param {unknown} value @returns {object} */
+function normalizeState(value) {
+  const raw = isObject(value) ? value : {};
+  const legacy = raw.version !== 2 || Array.isArray(raw.groups);
+  const tags = {};
+  if (isObject(raw.tags)) {
+    for (const [sessionId, list] of Object.entries(raw.tags)) {
+      if (sessionId === '' || sessionId.length > 200 || !Array.isArray(list)) continue;
+      const normalized = mergeTags([], list, []);
+      if (normalized.length > 0) tags[sessionId] = normalized;
+    }
+  }
+  return {
+    version: 2,
+    tags,
+    prefs: normalizePrefs(raw.prefs, legacy),
+    updatedAt: Number.isFinite(raw.updatedAt) ? Number(raw.updatedAt) : 0,
+  };
+}
+
+let prefsTimer = null;
+let prefsSaving = false;
+let prefsAgain = false;
+
+/** Persist only the view preferences; tags travel through their own endpoint. */
+async function flushPrefs() {
+  if (prefsSaving) { prefsAgain = true; return; }
+  const prefs = store.getSnapshot().state?.prefs;
+  if (prefs === undefined) return;
+  prefsSaving = true;
+  try {
+    const response = await fetch(PREFS_URL, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prefs }),
+      cache: 'no-store',
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    store.update({ error: null });
+  } catch (error) {
+    store.update({ error: error instanceof Error ? error.message : String(error) });
+  } finally {
+    prefsSaving = false;
+    if (prefsAgain) { prefsAgain = false; void flushPrefs(); }
+  }
+}
+
+/** @param {object} prefs */
+function savePrefs(prefs) {
+  const current = store.getSnapshot().state;
+  if (current === null) return;
+  store.update({ state: { ...current, prefs: { ...prefs } } });
+  if (store.getSnapshot().writable !== true) return;
+  if (prefsTimer !== null) clearTimeout(prefsTimer);
+  prefsTimer = setTimeout(() => { prefsTimer = null; void flushPrefs(); }, SAVE_DEBOUNCE_MS);
+}
+
+/** Load the document once; on failure the page stays read-only. */
+async function loadState() {
+  store.update({ status: 'loading' });
+  try {
+    const response = await fetch(STATE_URL, { cache: 'no-store' });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const body = await response.json();
+    const raw = isObject(body) && isObject(body.state) ? body.state : null;
+    const state = normalizeState(raw);
+    store.update({ status: 'ready', state, writable: true, loadError: null, error: null });
+    if (raw !== null && (body.migrated === true || raw.version !== 2 || Array.isArray(raw.groups))) savePrefs(state.prefs);
+  } catch {
+    store.update({ status: 'ready', state: emptyState(), writable: false, loadError: 'unreachable', error: null });
+  }
+}
+
+/** Refresh tags only, so caller-assigned tags appear when the window regains focus. */
+async function refreshTags() {
+  try {
+    const response = await fetch(STATE_URL, { cache: 'no-store' });
+    if (!response.ok) return;
+    const body = await response.json();
+    const incoming = normalizeState(isObject(body) ? body.state : null);
+    const current = store.getSnapshot().state;
+    if (current === null) return;
+    store.update({ state: { ...current, tags: incoming.tags } });
+  } catch {
+    // A failed refresh keeps the tags already on screen.
+  }
+}
+
+/**
+ * Apply one tag operation and publish the Host's answer.
+ * @param {string} sessionId
+ * @param {{ add?: string[], remove?: string[] }} operation
+ * @returns {Promise<string[]>}
+ */
+async function changeTags(sessionId, operation) {
+  const response = await fetch(TAGS_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sessionId, ...operation }),
+    cache: 'no-store',
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const body = await response.json();
+  const tags = Array.isArray(body?.tags) ? body.tags : [];
+  const current = store.getSnapshot().state;
+  if (current !== null) {
+    const nextTags = { ...current.tags };
+    if (tags.length === 0) delete nextTags[sessionId];
+    else nextTags[sessionId] = tags;
+    store.update({ state: { ...current, tags: nextTags } });
+  }
+  return tags;
+}
+
+/** @param {number} size @returns {import('react').ReactNode} */
+function PanelIcon({ size }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 36 36" fill="none" aria-hidden="true">
+      <rect x="7" y="8" width="22" height="5" rx="2.5" fill="currentColor" opacity="0.35" />
+      <rect x="7" y="15.5" width="22" height="5" rx="2.5" fill="currentColor" opacity="0.65" />
+      <rect x="7" y="23" width="22" height="5" rx="2.5" fill="currentColor" />
+      <circle cx="3.5" cy="10.5" r="1.5" fill="currentColor" />
+      <circle cx="3.5" cy="18" r="1.5" fill="currentColor" />
+      <circle cx="3.5" cy="25.5" r="1.5" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** @param {{ className?: string }} props */
+function Chevron({ className }) {
+  return (
+    <svg className={className} viewBox="0 0 12 12" fill="none" aria-hidden="true">
+      <path d="M2.5 4.5 6 8l3.5-3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** One filter/row tag chip. */
+function TagChip({ tag, active = false, onClick, onRemove, t }) {
+  return (
+    <span className={`so-tag${active ? ' active' : ''}`}>
+      {onClick === undefined
+        ? <span>#{tag}</span>
+        : (
+          <button type="button" className="so-tagLabel" title={tag} onClick={onClick}>
+            #{tag}
+          </button>
+        )}
+      {onRemove !== undefined && (
+        <button
+          type="button"
+          className="so-tagRemove"
+          aria-label={t('panel.removeTag', { tag })}
+          onClick={onRemove}
+        >
+          ×
+        </button>
+      )}
+    </span>
+  );
+}
+
+/** Inline tag editor under one row. */
+function TagEditor({ sessionId, tags, t, onAdd, onRemove, onClose }) {
+  const [draft, setDraft] = useState('');
+  const submit = () => {
+    const value = draft.trim();
+    if (value === '') return;
+    setDraft('');
+    void onAdd(sessionId, value);
+  };
+  return (
+    <div className="so-tagEditor">
+      {tags.map(tag => (
+        <span key={tag} className="so-tag">
+          #{tag}
+          <button
+            type="button"
+            className="so-tagRemove"
+            aria-label={t('panel.removeTag', { tag })}
+            onClick={() => { void onRemove(sessionId, tag); }}
+          >
+            ×
+          </button>
+        </span>
+      ))}
+      <input
+        className="so-tagInput"
+        value={draft}
+        placeholder={t('panel.tagPlaceholder')}
+        aria-label={t('panel.tagPlaceholder')}
+        autoFocus
+        onChange={(event) => { setDraft(event.target.value); }}
+        onKeyDown={(event) => {
+          event.stopPropagation();
+          if (event.key === 'Enter') submit();
+          if (event.key === 'Escape') onClose();
+        }}
+      />
+      <button type="button" className="so-mini" onClick={submit}>{t('panel.addTag')}</button>
+      <button type="button" className="so-mini" onClick={onClose}>{t('panel.done')}</button>
+    </div>
+  );
+}
+
+/** Small inline glyphs for the row actions. */
+function TagGlyph() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path d="M7.1 2.6h4.7l1.6 1.6v4.7l-5.6 5.6a1 1 0 0 1-1.4 0L2.5 10.6a1 1 0 0 1 0-1.4z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+      <circle cx="10.4" cy="5.6" r="1" fill="currentColor" />
+    </svg>
+  );
+}
+
+function PinGlyph({ filled = false }) {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path d="M4.5 2.5h7v10.8l-3.5-2.4-3.5 2.4z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round"
+        fill={filled ? 'currentColor' : 'none'} />
+    </svg>
+  );
+}
+
+function ArchiveGlyph() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <rect x="2.5" y="3" width="11" height="2.6" rx="0.6" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M3.6 5.6v7.4h8.8V5.6M6.4 8.2h3.2" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** One session row. */
+function SessionRow({ row, t, current, highlight = false, handlers, onFilterTag, filterTags }) {
+  const status = row.status;
+  const dotClass = status?.pendingInteraction !== undefined
+    ? 'pending'
+    : status?.running === true || row.session.running === true
+      ? 'running'
+      : status?.completionUnread === true ? 'unread' : '';
+  const indicator = dotClass === 'pending'
+    ? t('panel.needs')
+    : dotClass === 'running' ? t('panel.active') : dotClass === 'unread' ? t('panel.unread') : '';
+  const hint = row.workspace !== null && row.workspace !== undefined
+    ? String(row.workspace.title || basename(row.workspace.path ?? ''))
+    : displayPath(row.cwd);
+  const shownTags = row.tags.slice(0, 3);
+  const overflow = row.tags.length - shownTags.length;
+  return (
+    <div
+      className={`so-row${current ? ' current' : ''}${highlight ? ' highlight' : ''}`}
+      data-session-id={row.id}
+      role="button"
+      tabIndex={0}
+      aria-label={`${t('panel.title')}: ${row.title}`}
+      onClick={() => { handlers.onOpen(row.id); }}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); handlers.onOpen(row.id); return; }
+        if (event.key === 't') { event.preventDefault(); handlers.onEditTags(row.id); return; }
+        if (event.key === 'e') {
+          event.preventDefault();
+          if (row.archived) handlers.onUnarchive(row.id); else handlers.onArchive(row.id);
+          return;
+        }
+        if (event.key === 'p') {
+          event.preventDefault();
+          if (row.pinned) handlers.onUnpin(row.id); else handlers.onPin(row.id);
+        }
+      }}
+    >
+      <span className={`so-dot ${dotClass}`} role="img" aria-label={indicator} title={indicator} />
+      <span className="so-rowTitle">{row.title}</span>
+      {row.tags.length > 0 && (
+        <span className="so-tags" onClick={(event) => { event.stopPropagation(); }}
+          onKeyDown={(event) => { event.stopPropagation(); }}>
+          {shownTags.map(tag => (
+            <TagChip
+              key={tag}
+              tag={tag}
+              active={filterTags.includes(tag.toLowerCase())}
+              t={t}
+              onClick={(event) => { event.stopPropagation(); onFilterTag(tag.toLowerCase()); }}
+            />
+          ))}
+          {overflow > 0 && <span className="so-tagMore">+{overflow}</span>}
+        </span>
+      )}
+      {hint !== '' && <span className="so-rowHint" title={row.cwd || row.workspace?.path || ''}>{hint}</span>}
+      <span className="so-rowTime">{relativeTime(row.session.updatedAt, row.now)}</span>
+      <span className="so-rowActions" onClick={(event) => { event.stopPropagation(); }}
+        onKeyDown={(event) => { event.stopPropagation(); }}>
+        <button type="button" className="so-iconButton" title={t('panel.tag')} aria-label={t('panel.tag')}
+          onClick={() => { handlers.onEditTags(row.id); }}>
+          <TagGlyph />
+        </button>
+        <button type="button" className="so-iconButton"
+          title={row.pinned ? t('panel.unpin') : t('panel.pin')}
+          aria-label={row.pinned ? t('panel.unpin') : t('panel.pin')}
+          onClick={() => { if (row.pinned) handlers.onUnpin(row.id); else handlers.onPin(row.id); }}>
+          <PinGlyph filled={row.pinned} />
+        </button>
+        <button type="button" className="so-iconButton"
+          title={row.archived ? t('panel.unarchive') : t('panel.archive')}
+          aria-label={row.archived ? t('panel.unarchive') : t('panel.archive')}
+          onClick={() => { if (row.archived) handlers.onUnarchive(row.id); else handlers.onArchive(row.id); }}>
+          <ArchiveGlyph />
+        </button>
+      </span>
+    </div>
+  );
+}
+
+/** One collapsible section. */
+function Section({ section, t, collapsed, onToggle, isStatic = false, virtual = false, tone, children }) {
+  return (
+    <section className="so-section">
+      <div className={`so-sectionHead${virtual ? ' virtual' : ''}`}>
+        {isStatic
+          ? <span className="so-chevronSpacer" aria-hidden="true" />
+          : (
+            <button type="button" className="so-chevronButton" aria-expanded={!collapsed}
+              aria-label={section.title} onClick={onToggle}>
+              <Chevron className={`so-chevron${collapsed ? ' collapsed' : ''}`} />
+            </button>
+          )}
+        {tone !== undefined && <span className={`so-toneDot ${tone}`} aria-hidden="true" />}
+        <span className="so-sectionTitle">{section.title}</span>
+        {section.path !== '' && <span className="so-sectionPath">{displayPath(section.path)}</span>}
+        <span className="so-sectionCount">{section.count}</span>
+        {(section.pending ?? 0) > 0 && (
+          <span className="so-sectionFlag warn" title={t('panel.needs')}>{section.pending}</span>
+        )}
+        {(section.running ?? 0) > 0 && (
+          <span className="so-sectionFlag ok" title={t('panel.active')}>{section.running}</span>
+        )}
+      </div>
+      {!collapsed && children}
+    </section>
+  );
+}
+
+/** The full-page Sessions panel. */
+function SessionsPanel({
+  t, useSessions, useSessionStatus, useWorkspaces,
+  openSession, pinSession, unpinSession, archiveSession, unarchiveSession, selectPanel,
+}) {
+  const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  const list = useSessions(state => state);
+  const statuses = useSessionStatus(state => state);
+  const archivedSessionIds = useWorkspaces(state => state.archivedSessionIds);
+  const pinnedSessionIds = useWorkspaces(state => state.pinnedSessionIds);
+  const workspaceItems = useWorkspaces(state => state.items);
+  const [query, setQuery] = useState(viewState.query);
+  const [filterTags, setFilterTags] = useState(viewState.filterTags);
+  const [tagEditor, setTagEditor] = useState(null);
+  const [activeResultId, setActiveResultId] = useState(null);
+  const [now, setNow] = useState(() => Date.now());
+  const [actionError, setActionError] = useState(null);
+  const bodyRef = useRef(null);
+
+  useEffect(() => {
+    if (store.getSnapshot().status === 'idle') void loadState();
+    const onFocus = () => { void refreshTags(); };
+    window.addEventListener('focus', onFocus);
+    return () => { window.removeEventListener('focus', onFocus); };
+  }, []);
+
+  useEffect(() => {
+    const timer = setInterval(() => { setNow(Date.now()); }, 60_000);
+    return () => { clearInterval(timer); };
+  }, []);
+
+  useEffect(() => {
+    if (snapshot.status === 'ready' && bodyRef.current !== null) bodyRef.current.scrollTop = viewState.scrollTop;
+  }, [snapshot.status]);
+
+  const archivedSet = useMemo(() => new Set(archivedSessionIds ?? []), [archivedSessionIds]);
+  const pinnedSet = useMemo(() => new Set(pinnedSessionIds ?? []), [pinnedSessionIds]);
+  const workspaceBySession = useMemo(() => {
+    const map = new Map();
+    for (const workspace of workspaceItems ?? []) {
+      for (const sessionId of workspace.sessionIds ?? []) map.set(sessionId, workspace);
+    }
+    return map;
+  }, [workspaceItems]);
+
+  const sessions = useMemo(() => {
+    const output = [];
+    for (const id of list.ids) {
+      const summary = list.byId[id];
+      if (summary === undefined || summary.blank === true) continue;
+      if (summary.origin === 'subagent' || summary.parentId !== undefined) continue;
+      output.push(summary);
+    }
+    return output;
+  }, [list]);
+
+  const state = snapshot.state ?? emptyState();
+  const tags = state.tags;
+  const prefs = state.prefs;
+  const groupBy = prefs.groupBy;
+  const showArchived = prefs.archived;
+  const collapsed = useMemo(() => new Set(prefs.collapsed), [prefs.collapsed]);
+
+  const tagsOf = sessionId => tags[sessionId] ?? [];
+
+  const rows = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    const output = [];
+    let archivedHidden = 0;
+    for (const summary of sessions) {
+      const id = summary.id;
+      const archived = archivedSet.has(id);
+      if (archived && !showArchived) { archivedHidden += 1; continue; }
+      const workspace = workspaceBySession.get(id) ?? null;
+      const rowTags = tags[id] ?? [];
+      const title = text(summary.title).trim() || text(summary.displayTitle) || id;
+      const cwd = text(summary.cwd);
+      if (needle !== '') {
+        const haystack = `${title} ${cwd} ${workspace === null ? '' : `${workspace.title ?? ''} ${workspace.path ?? ''}`} ${rowTags.join(' ')}`.toLowerCase();
+        if (!haystack.includes(needle)) continue;
+      }
+      if (filterTags.length > 0) {
+        const lowered = rowTags.map(tag => tag.toLowerCase());
+        if (!filterTags.every(tag => lowered.includes(tag))) continue;
+      }
+      output.push({
+        id,
+        session: summary,
+        title,
+        cwd,
+        workspace,
+        tags: rowTags,
+        archived,
+        pinned: pinnedSet.has(id),
+        status: statuses.get(id),
+        now,
+      });
+    }
+    output.sort((left, right) => (Number(right.session.updatedAt) || 0) - (Number(left.session.updatedAt) || 0));
+    return { rows: output, archivedHidden };
+  }, [sessions, archivedSet, pinnedSet, workspaceBySession, tags, showArchived, query, filterTags, statuses, now]);
+
+  const tagCounts = useMemo(() => {
+    const map = new Map();
+    for (const summary of sessions) {
+      if (archivedSet.has(summary.id) && !showArchived) continue;
+      for (const tag of tags[summary.id] ?? []) {
+        const key = tag.toLowerCase();
+        const entry = map.get(key) ?? { label: tag, count: 0 };
+        entry.count += 1;
+        map.set(key, entry);
+      }
+    }
+    for (const key of filterTags) {
+      if (!map.has(key)) map.set(key, { label: key, count: 0 });
+    }
+    return [...map.entries()]
+      .sort((left, right) => right[1].count - left[1].count || left[1].label.localeCompare(right[1].label));
+  }, [sessions, tags, archivedSet, showArchived, filterTags]);
+
+  const searching = query.trim() !== '';
+
+  const focus = useMemo(() => {
+    const needs = [];
+    const active = [];
+    const pinned = [];
+    const shown = new Set();
+    for (const row of rows.rows) {
+      if (row.status?.pendingInteraction !== undefined) { needs.push(row); shown.add(row.id); }
+      else if (row.status?.running === true || row.session.running === true) { active.push(row); shown.add(row.id); }
+    }
+    for (const row of rows.rows) {
+      if (row.pinned && !shown.has(row.id)) pinned.push(row);
+    }
+    return { needs, active, pinned };
+  }, [rows]);
+
+  const attention = useMemo(() => {
+    const set = new Set();
+    for (const row of [...focus.needs, ...focus.active, ...focus.pinned]) set.add(row.id);
+    return set;
+  }, [focus]);
+
+  const stream = useMemo(() => {
+    const source = attention.size === 0 ? rows.rows : rows.rows.filter(row => !attention.has(row.id));
+    const sections = [];
+    const summarize = (sectionRows) => {
+      let pending = 0;
+      let running = 0;
+      for (const row of sectionRows) {
+        if (row.status?.pendingInteraction !== undefined) pending += 1;
+        else if (row.status?.running === true || row.session.running === true) running += 1;
+      }
+      return { pending, running };
+    };
+    const push = (key, title, path, sectionRows, virtual = false) => {
+      sections.push({ key, title, path, count: sectionRows.length, rows: sectionRows, virtual, ...summarize(sectionRows) });
+    };
+
+    if (groupBy === 'day') {
+      const buckets = { today: [], yesterday: [], week: [], earlier: [] };
+      for (const row of source) buckets[dayBucket(Number(row.session.updatedAt) || 0, now)].push(row);
+      for (const key of ['today', 'yesterday', 'week', 'earlier']) {
+        if (buckets[key].length === 0) continue;
+        push(`day:${key}`, t(`panel.day.${key}`), '', buckets[key]);
+      }
+      return sections;
+    }
+
+    if (groupBy === 'tag') {
+      const groups = new Map();
+      const untagged = [];
+      for (const row of source) {
+        if (row.tags.length === 0) { untagged.push(row); continue; }
+        for (const tag of row.tags) {
+          const key = tag.toLowerCase();
+          const entry = groups.get(key) ?? { label: tag, rows: [] };
+          entry.rows.push(row);
+          groups.set(key, entry);
+        }
+      }
+      const ordered = [...groups.entries()].sort((left, right) =>
+        right[1].rows.length - left[1].rows.length || left[1].label.localeCompare(right[1].label));
+      for (const [key, entry] of ordered) push(`tag:${key}`, `#${entry.label}`, '', entry.rows);
+      if (untagged.length > 0) push('tag:untagged', t('panel.untagged'), '', untagged);
+      return sections;
+    }
+
+    if (groupBy === 'workspace') {
+      const byWorkspace = new Map();
+      const loose = [];
+      for (const row of source) {
+        const workspace = row.workspace;
+        if (workspace === null || workspace === undefined) { loose.push(row); continue; }
+        const id = workspace.workspaceId ?? workspace.id;
+        const entry = byWorkspace.get(id) ?? { workspace, rows: [] };
+        entry.rows.push(row);
+        byWorkspace.set(id, entry);
+      }
+      const ordered = [...byWorkspace.values()].sort((left, right) => {
+        const leftIndex = (workspaceItems ?? []).findIndex(item => (item.workspaceId ?? item.id) === (left.workspace.workspaceId ?? left.workspace.id));
+        const rightIndex = (workspaceItems ?? []).findIndex(item => (item.workspaceId ?? item.id) === (right.workspace.workspaceId ?? right.workspace.id));
+        return leftIndex - rightIndex;
+      });
+      for (const entry of ordered) {
+        const id = entry.workspace.workspaceId ?? entry.workspace.id;
+        push(`workspace:${id}`, String(entry.workspace.title || basename(entry.workspace.path ?? '')), String(entry.workspace.path ?? ''), entry.rows);
+      }
+      if (loose.length > 0) push('workspace:none', t('panel.noWorkspace'), '', loose);
+      return sections;
+    }
+
+    if (source.length > 0) push('all', t('panel.allSessions'), '', source);
+    return sections;
+  }, [rows, groupBy, now, t, workspaceItems, attention]);
+
+  const currentId = sessions.find(summary => (summary.retainedBy?.mainView ?? 0) > 0)?.id;
+  const errorText = error => (error instanceof Error ? error.message : String(error));
+
+  const toggleSection = (key) => {
+    const next = new Set(collapsed);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    savePrefs({ ...prefs, collapsed: [...next] });
+  };
+
+  const updatePrefs = (patch) => savePrefs({ ...prefs, ...patch });
+
+  const setGroupBy = (value) => updatePrefs({ groupBy: value });
+
+  const toggleFilterTag = (key) => {
+    const next = filterTags.includes(key)
+      ? filterTags.filter(tag => tag !== key)
+      : [...filterTags, key];
+    viewState.filterTags = next;
+    setFilterTags(next);
+  };
+
+  const clearFilters = () => {
+    viewState.filterTags = [];
+    setFilterTags([]);
+  };
+
+  const mutateTags = async (sessionId, operation) => {
+    setActionError(null);
+    try {
+      await changeTags(sessionId, operation);
+    } catch (error) {
+      setActionError(errorText(error));
+    }
+  };
+
+  const runAction = async (action, id) => {
+    setActionError(null);
+    try {
+      await action(id);
+    } catch (error) {
+      setActionError(errorText(error));
+    }
+  };
+
+  const archiveOne = async (id) => {
+    setActionError(null);
+    const wasCurrent = id === currentId;
+    try {
+      await archiveSession(id);
+    } catch (error) {
+      const refusal = error !== null && typeof error === 'object'
+        && error.name === 'WorkspaceArchiveError'
+        && error.rpcError?.code === 'workspace/session-active';
+      if (!refusal) {
+        setActionError(errorText(error));
+        return;
+      }
+      const activity = error.rpcError?.details?.activity;
+      const detail = Array.isArray(activity)
+        ? activity
+          .map(entry => (entry !== null && typeof entry === 'object' && typeof entry.kind === 'string' ? entry.kind : ''))
+          .filter(Boolean)
+          .join(', ')
+        : '';
+      const confirmed = typeof window !== 'undefined' && typeof window.confirm === 'function'
+        && window.confirm(t('panel.archiveRunning', { detail: detail === '' ? t('panel.runningWork') : detail }));
+      if (!confirmed) return;
+      try {
+        await archiveSession(id, { stopActivity: true });
+      } catch (next) {
+        setActionError(errorText(next));
+        return;
+      }
+    }
+    if (wasCurrent) selectPanel();
+  };
+
+  const handlers = {
+    onOpen: id => {
+      try { openSession(id); } catch (error) { setActionError(errorText(error)); }
+    },
+    onEditTags: id => { setTagEditor(current => (current === id ? null : id)); },
+    onPin: id => { void runAction(pinSession, id); },
+    onUnpin: id => { void runAction(unpinSession, id); },
+    onArchive: id => { void archiveOne(id); },
+    onUnarchive: id => { void runAction(unarchiveSession, id); },
+  };
+
+  const onSearchKeyDown = (event) => {
+    if (event.key === 'Escape') {
+      viewState.query = '';
+      setQuery('');
+      setActiveResultId(null);
+      return;
+    }
+    if (rows.rows.length === 0) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const delta = event.key === 'ArrowDown' ? 1 : -1;
+      const index = rows.rows.findIndex(row => row.id === activeResultId);
+      const nextIndex = index === -1
+        ? (delta === 1 ? 0 : rows.rows.length - 1)
+        : (index + delta + rows.rows.length) % rows.rows.length;
+      setActiveResultId(rows.rows[nextIndex].id);
+      return;
+    }
+    if (event.key === 'Enter' && activeResultId !== null) {
+      event.preventDefault();
+      if (rows.rows.some(row => row.id === activeResultId)) handlers.onOpen(activeResultId);
+    }
+  };
+
+  useEffect(() => {
+    if (activeResultId === null || bodyRef.current === null) return;
+    const element = bodyRef.current.querySelector(`[data-session-id="${CSS.escape(activeResultId)}"]`);
+    element?.scrollIntoView({ block: 'nearest' });
+  }, [activeResultId]);
+
+  const renderRows = (rowList, highlightId = null) => rowList.map(row => (
+    <Fragment key={row.id}>
+      <SessionRow
+        row={row}
+        t={t}
+        current={row.id === currentId}
+        highlight={row.id === highlightId}
+        handlers={handlers}
+        onFilterTag={toggleFilterTag}
+        filterTags={filterTags}
+      />
+      {tagEditor === row.id && (
+        <TagEditor
+          sessionId={row.id}
+          tags={row.tags}
+          t={t}
+          onAdd={(id, tag) => mutateTags(id, { add: [tag] })}
+          onRemove={(id, tag) => mutateTags(id, { remove: [tag] })}
+          onClose={() => { setTagEditor(null); }}
+        />
+      )}
+    </Fragment>
+  ));
+
+  const showEmpty = !searching && rows.rows.length === 0 && rows.archivedHidden === 0 && snapshot.status === 'ready';
+
+  if (snapshot.status !== 'ready') {
+    return (
+      <div className="so-page">
+        <style>{STYLE}</style>
+        <div className="so-empty">{t('panel.loading')}</div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="so-page">
+      <style>{STYLE}</style>
+      <header className="so-head">
+        <div className="so-headRow">
+          <h1 className="so-title">{t('panel.title')}</h1>
+          <span className="so-count">{t('panel.count', { count: rows.rows.length })}</span>
+          {rows.archivedHidden > 0 && <span className="so-count">· {t('panel.hiddenArchived', { count: rows.archivedHidden })}</span>}
+          <span className="so-spacer" />
+          <div className="so-searchWrap">
+            <svg className="so-searchIcon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <circle cx="7" cy="7" r="4.5" stroke="currentColor" strokeWidth="1.5" />
+              <path d="m10.5 10.5 3 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+            </svg>
+            <input
+              className="so-search"
+              type="search"
+              value={query}
+              placeholder={t('panel.searchPlaceholder')}
+              aria-label={t('panel.searchPlaceholder')}
+              onChange={(event) => {
+                viewState.query = event.target.value;
+                setQuery(event.target.value);
+                setActiveResultId(null);
+              }}
+              onKeyDown={onSearchKeyDown}
+            />
+          </div>
+          <label className="so-check">
+            <input type="checkbox" checked={showArchived}
+              onChange={(event) => { updatePrefs({ archived: event.target.checked }); }} />
+            {t('panel.showArchived')}
+          </label>
+        </div>
+        <div className="so-viewRow">
+          <div className="so-segment" role="group" aria-label={t('panel.groupBy')}>
+            {[
+              ['day', t('panel.group.day')],
+              ['tag', t('panel.group.tag')],
+              ['workspace', t('panel.group.workspace')],
+              ['none', t('panel.group.none')],
+            ].map(([value, label]) => (
+              <button key={value} type="button"
+                className={`so-segmentButton${groupBy === value ? ' active' : ''}`}
+                aria-pressed={groupBy === value}
+                onClick={() => { setGroupBy(value); }}>
+                {label}
+              </button>
+            ))}
+          </div>
+          {tagCounts.length === 0
+            ? <span className="so-hint">{t('panel.tipTagsShort')}</span>
+            : (
+              <div className="so-tagScroll">
+                {tagCounts.map(([key, entry]) => (
+                  <TagChip
+                    key={key}
+                    tag={entry.label}
+                    active={filterTags.includes(key)}
+                    t={t}
+                    onClick={() => { toggleFilterTag(key); }}
+                  />
+                ))}
+                {filterTags.length > 0 && (
+                  <button type="button" className="so-mini" onClick={clearFilters}>{t('panel.clearFilters')}</button>
+                )}
+              </div>
+            )}
+        </div>
+        {snapshot.loadError !== null && (
+          <p className="so-notice muted">
+            {t('panel.loadFailed')}{' '}
+            <button type="button" className="so-mini" onClick={() => { void loadState(); }}>{t('panel.retry')}</button>
+          </p>
+        )}
+        {snapshot.error !== null && (
+          <p className="so-notice">
+            {t('panel.saveFailed', { message: snapshot.error })}{' '}
+            <button type="button" className="so-mini" onClick={() => { void flushPrefs(); }}>{t('panel.retry')}</button>
+          </p>
+        )}
+        {actionError !== null && <p className="so-notice">{t('panel.actionFailed', { message: actionError })}</p>}
+      </header>
+      <div className="so-body" ref={bodyRef}
+        onScroll={(event) => { viewState.scrollTop = event.currentTarget.scrollTop; }}>
+        {searching && rows.rows.length > 0 && (
+          <Section
+            section={{ key: 'results', title: t('panel.results'), path: '', count: rows.rows.length }}
+            t={t}
+            collapsed={false}
+            onToggle={() => {}}
+            isStatic
+          >
+            <div className="so-rows">{renderRows(rows.rows, activeResultId)}</div>
+          </Section>
+        )}
+        {!searching && (
+          <>
+            {[
+              { key: 'needs', title: t('panel.needs'), rows: focus.needs, tone: 'warn' },
+              { key: 'active', title: t('panel.active'), rows: focus.active, tone: 'ok' },
+              { key: 'pinned', title: t('panel.pinned'), rows: focus.pinned, tone: 'brand' },
+            ].filter(entry => entry.rows.length > 0).map(entry => (
+              <Section
+                key={entry.key}
+                section={{ key: entry.key, title: entry.title, path: '', count: entry.rows.length }}
+                t={t}
+                collapsed={collapsed.has(entry.key)}
+                onToggle={() => { toggleSection(entry.key); }}
+                tone={entry.tone}
+                virtual
+              >
+                <div className="so-rows">{renderRows(entry.rows)}</div>
+              </Section>
+            ))}
+            {stream.map(section => (
+              <Section
+                key={section.key}
+                section={section}
+                t={t}
+                collapsed={collapsed.has(section.key)}
+                onToggle={() => { toggleSection(section.key); }}
+              >
+                <div className="so-rows">{renderRows(section.rows)}</div>
+              </Section>
+            ))}
+          </>
+        )}
+        {showEmpty && <div className="so-empty">{t('panel.empty')}</div>}
+        {!showEmpty && searching && rows.rows.length === 0 && <div className="so-empty">{t('panel.noMatch')}</div>}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Mount the Sessions panel and its sidebar launcher.
+ * @param {import('@deepseek-ai/cordis').Context} ctx
+ */
+export function apply(ctx) {
+  const t = ctx.locale.bind(NS);
+  ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'dsh-session-organizer: dictionaries');
+
+  ctx.slots.inject('main', () => ctx.slots.register({
+    name: 'main',
+    key: PANEL_ID,
+    locale: NS,
+    inject: () => ({
+      openSession: sessionId => { ctx.uiWorkspace.openSession(sessionId); },
+      pinSession: sessionId => ctx.uiWorkspace.pinSession(sessionId),
+      unpinSession: sessionId => ctx.uiWorkspace.unpinSession(sessionId),
+      archiveSession: (sessionId, options) => ctx.uiWorkspace.archiveSession(sessionId, options),
+      unarchiveSession: sessionId => ctx.uiWorkspace.unarchiveSession(sessionId),
+      selectPanel: () => { ctx.layout.selectPanel(PANEL_ID); },
+    }),
+  }, SessionsPanel));
+
+  const openPanel = () => { ctx.layout.selectPanel(PANEL_ID); };
+  ctx.effect(() => {
+    try {
+      if (typeof ctx.shortcuts?.register !== 'function') return () => {};
+      const dispose = ctx.shortcuts.register({
+        id: 'session-organizer.open',
+        label: () => t('shortcut.open'),
+        aliases: ['all sessions', 'sessions', 'open sessions'],
+        defaults: {
+          'desktop:macos': { code: 'Period', modifiers: ['primary'] },
+          'desktop:windows': { code: 'Period', modifiers: ['primary'] },
+          'desktop:linux': { code: 'Period', modifiers: ['primary'] },
+        },
+        regions: ['page', 'editable'],
+        modals: [],
+        resolve: () => ({ status: 'handled', run: openPanel }),
+      });
+      return typeof dispose === 'function' ? dispose : () => {};
+    } catch (error) {
+      // A reserved or duplicate binding must not take the panel down.
+      ctx.logger?.warn?.(`dsh-session-organizer: cannot register the open shortcut: ${error instanceof Error ? error.message : String(error)}`);
+      return () => {};
+    }
+  }, 'dsh-session-organizer: open shortcut');
+
+  // The Web shell rejects primary+Period in the shortcut registry, so the
+  // panel also answers the physical combination directly.
+  ctx.effect(() => {
+    if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return () => {};
+    const onKeyDown = (event) => {
+      if (event.defaultPrevented || event.repeat) return;
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+      if (event.key !== '.') return;
+      event.preventDefault();
+      openPanel();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => { window.removeEventListener('keydown', onKeyDown); };
+  }, 'dsh-session-organizer: open shortcut fallback');
+
+  ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+    name: 'sidebar.panellist',
+    id: PANEL_ID,
+    order: 20,
+    label: () => t('panel.label'),
+    locale: NS,
+  }, PanelIcon));
+}

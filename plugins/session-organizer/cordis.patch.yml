@@ -1,0 +1,5 @@
+# Session organizer bundle: one host row serving group state and the
+# Sessions panel's client half.
+- insert:
+    - id: session-organizer
+      name: dsh-session-organizer
