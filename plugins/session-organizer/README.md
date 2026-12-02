@@ -5,15 +5,15 @@ A full-page **Sessions** panel for DSH. Sessions are the only entities: the page
 ## What it does
 
 - Adds an **All sessions** row to the sidebar (below Schedules). Press **Cmd+.** (**Ctrl+.** on Windows/Linux) anywhere to open it.
-- One toolbar: search, plus a **Filters** popover for **Group by** (Day / Tag / Workspace / None), the tag list, and **Show archived**.
-- Always shows an attention rail first: **Needs you**, **Active**, **Pinned** (each folds, fold state is saved). Attention rows are not repeated in the stream below.
-- The rest of the page is one configurable stream:
-  - **Group by Day** (default): Today / Yesterday / Last 7 days / Earlier.
-  - **Group by Tag**: one section per tag, then Untagged.
-  - **Group by Workspace**: one section per DSH workspace, then No workspace.
-  - **No grouping**: one flat, most-recent-first list.
+- One toolbar: search, **Show archived**, a view switcher (**Board / Timeline / Tags / Workspace / Flat**), and the tag chips used as filters.
+- **Board** is the default entry: four columns — **Needs you**, **Active**, **Today**, **Earlier**. Columns scroll independently; a card opens its session. **Earlier** is summarized with a count and an **Open timeline** button instead of listing every old session.
+- **Timeline / Tags / Workspace / Flat** are list views over the same filtered sessions, each led by the attention rails **Needs you**, **Active**, **Pinned** (fold state is saved). Attention rows are not repeated in the list below.
+  - **Timeline**: Today / Yesterday / Last 7 days / Earlier.
+  - **Tags**: one section per tag, then Untagged.
+  - **Workspace**: one section per DSH workspace, then No workspace.
+  - **Flat**: one most-recent-first list.
 - **Tags** are the user/caller dimension:
-  - Each row ends with a **⋯** menu: **Open**, **Tag** (add/remove inline), **Pin/Unpin**, **Archive/Unarchive**.
+  - Each row has inline action icons: **tag** (add/remove), **pin/unpin**, **archive/unarchive**; a focused row also answers `t`, `p`, `e` and Enter.
   - The tag editor accepts a name and Enter; remove a tag with its ×.
   - Click any tag chip to filter; multiple selected tags combine with AND. **Clear** resets the filter.
   - The tag bar counts visible sessions, and selected tags stay visible even when their count reaches zero.
@@ -22,7 +22,7 @@ A full-page **Sessions** panel for DSH. Sessions are the only entities: the page
 
 ## The workspace attribute
 
-DSH's Workspace registry is read, never written. A session's workspace title is the row hint and a `Group by → Workspace` section. Sessions outside every workspace fall under **No workspace**. No workspace is created, renamed, or joined from this plugin.
+DSH's Workspace registry is read, never written. A session's workspace title is the row/card hint and the **Workspace** view. Sessions outside every workspace fall under **No workspace**. No workspace is created, renamed, or joined from this plugin.
 
 ## Tags for callers
 

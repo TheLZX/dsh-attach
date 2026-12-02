@@ -93,7 +93,8 @@ function normalizePrefs(value, resetCollapsed = false) {
     : Array.isArray(prefs.collapsed)
       ? prefs.collapsed.filter(key => typeof key === 'string' && key !== '').slice(0, 100)
       : ['day:earlier'];
-  return { archived: prefs.archived === true, groupBy, collapsed };
+  const view = prefs.view === 'list' ? 'list' : 'board';
+  return { archived: prefs.archived === true, groupBy, collapsed, view };
 }
 
 /**
@@ -124,7 +125,7 @@ function normalizeState(value) {
 
 /** @returns {object} */
 function emptyState() {
-  return { version: 2, tags: {}, prefs: { archived: false, groupBy: 'day', collapsed: ['day:earlier'] }, updatedAt: 0 };
+  return { version: 2, tags: {}, prefs: { archived: false, groupBy: 'day', collapsed: ['day:earlier'], view: 'board' }, updatedAt: 0 };
 }
 
 /**

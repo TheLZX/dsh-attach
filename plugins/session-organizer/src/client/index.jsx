@@ -25,6 +25,8 @@ const en = {
   'panel.title': 'Sessions',
   'panel.searchPlaceholder': 'Filter by title, tag, workspace or folder…',
   'panel.showArchived': 'Show archived',
+  'panel.view': 'View',
+  'panel.view.board': 'Board',
   'panel.groupBy': 'Group by',
   'panel.group.day': 'Timeline',
   'panel.group.tag': 'Tags',
@@ -37,6 +39,9 @@ const en = {
   'panel.untagged': 'Untagged',
   'panel.noWorkspace': 'No workspace',
   'panel.allSessions': 'All sessions',
+  'panel.openTimeline': 'Open timeline',
+  'panel.nothing': 'Nothing here',
+  'panel.earlierSummary': '{count} earlier sessions',
   'panel.tags': 'Tags',
   'panel.filters': 'Filters',
   'panel.open': 'Open',
@@ -77,6 +82,8 @@ const zh = {
   'panel.title': '会话',
   'panel.searchPlaceholder': '按标题、标签、工作区或目录过滤…',
   'panel.showArchived': '显示已归档',
+  'panel.view': '视图',
+  'panel.view.board': '看板',
   'panel.groupBy': '分组',
   'panel.group.day': '时间线',
   'panel.group.tag': '标签',
@@ -89,6 +96,9 @@ const zh = {
   'panel.untagged': '无标签',
   'panel.noWorkspace': '无工作区',
   'panel.allSessions': '全部会话',
+  'panel.openTimeline': '打开时间线',
+  'panel.nothing': '没有内容',
+  'panel.earlierSummary': '更早的 {count} 个会话',
   'panel.tags': '标签',
   'panel.filters': '筛选',
   'panel.open': '打开',
@@ -202,6 +212,25 @@ const STYLE = `
 .so-tagMore { flex:none; font-size:10px; color:var(--dsw-alias-label-secondary); }
 .so-tagEditor { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:4px 8px 8px 32px; }
 .so-tagInput { height:24px; min-width:120px; padding:0 8px; border:1px solid var(--dsw-alias-brand-primary); border-radius:5px; background:var(--dsw-alias-bg-base); color:var(--dsw-alias-label-primary); font:inherit; font-size:12px; }
+.so-board { flex:1 1 auto; min-height:0; display:flex; gap:12px; overflow-x:auto; padding:12px clamp(10px,3vw,30px) 20px; }
+.so-column { flex:1 1 240px; min-width:230px; max-width:380px; display:flex; flex-direction:column; min-height:0; }
+.so-columnHead { flex:none; display:flex; align-items:center; gap:6px; padding:2px 6px 8px; }
+.so-columnTitle { font-size:12px; font-weight:600; letter-spacing:.02em; }
+.so-columnCount { font-size:11px; color:var(--dsw-alias-label-secondary); font-variant-numeric:tabular-nums; }
+.so-columnBody { flex:1 1 auto; min-height:0; overflow-y:auto; display:flex; flex-direction:column; gap:6px; padding:0 2px 8px; }
+.so-card { flex:none; display:flex; flex-direction:column; gap:5px; padding:8px 10px; border:1px solid var(--dsw-alias-border-l1); border-left:3px solid var(--dsw-alias-border-l2); border-radius:8px; background:var(--dsw-alias-bg-layer-1); cursor:pointer; }
+.so-card:hover { border-color:var(--dsw-alias-border-l2); background:var(--dsw-alias-bg-layer-2); }
+.so-card.warn { border-left-color:var(--dsw-alias-state-warn-primary); }
+.so-card.ok { border-left-color:var(--dsw-alias-state-success-primary); }
+.so-card.idle { border-left-color:var(--dsw-alias-state-idle-primary); }
+.so-cardTitle { font-size:12.5px; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.so-cardMeta { display:flex; align-items:center; gap:4px; min-width:0; }
+.so-cardTags { display:flex; align-items:center; gap:3px; flex:none; max-width:55%; overflow:hidden; }
+.so-cardHint { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:10.5px; color:var(--dsw-alias-label-secondary); }
+.so-cardTime { flex:none; font-size:10.5px; color:var(--dsw-alias-label-secondary); font-variant-numeric:tabular-nums; }
+.so-cardPin { flex:none; font-size:10px; color:var(--dsw-alias-brand-primary); }
+.so-summaryCard { flex:none; display:flex; flex-direction:column; gap:8px; padding:12px; border:1px dashed var(--dsw-alias-border-l2); border-radius:8px; color:var(--dsw-alias-label-secondary); font-size:12px; }
+.so-columnEmpty { padding:16px 6px; font-size:11px; color:var(--dsw-alias-label-secondary); }
 .so-empty { padding:48px 12px; text-align:center; color:var(--dsw-alias-label-secondary); font-size:13px; }
 .so-search:focus-visible, .so-button:focus-visible, .so-mini:focus-visible, .so-chevronButton:focus-visible, .so-row:focus-visible, .so-select:focus-visible, .so-tag:focus-visible, .so-tagInput:focus-visible { outline:2px solid var(--dsw-alias-brand-primary); outline-offset:1px; }
 `;
@@ -309,7 +338,8 @@ function normalizePrefs(value, resetCollapsed = false) {
     : Array.isArray(prefs.collapsed)
       ? prefs.collapsed.filter(key => typeof key === 'string' && key !== '').slice(0, 100)
       : ['day:earlier'];
-  return { archived: prefs.archived === true, groupBy, collapsed };
+  const view = prefs.view === 'list' ? 'list' : 'board';
+  return { archived: prefs.archived === true, groupBy, collapsed, view };
 }
 
 /** @returns {object} */
@@ -317,7 +347,7 @@ function emptyState() {
   return {
     version: 2,
     tags: {},
-    prefs: { archived: false, groupBy: 'day', collapsed: ['day:earlier'] },
+    prefs: { archived: false, groupBy: 'day', collapsed: ['day:earlier'], view: 'board' },
     updatedAt: 0,
   };
 }
@@ -635,6 +665,47 @@ function SessionRow({ row, t, current, highlight = false, handlers, onFilterTag,
   );
 }
 
+/** One board card. */
+function BoardCard({ row, t, tone, onOpen, onFilterTag, filterTags }) {
+  const hint = row.workspace !== null && row.workspace !== undefined
+    ? String(row.workspace.title || basename(row.workspace.path ?? ''))
+    : displayPath(row.cwd);
+  return (
+    <div
+      className={`so-card${tone === undefined ? '' : ` ${tone}`}`}
+      role="button"
+      tabIndex={0}
+      aria-label={`${t('panel.title')}: ${row.title}`}
+      onClick={() => { onOpen(row.id); }}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onOpen(row.id); }
+      }}
+    >
+      <div className="so-cardTitle">{row.title}</div>
+      <div className="so-cardMeta">
+        {row.tags.length > 0 && (
+          <span className="so-cardTags" onClick={(event) => { event.stopPropagation(); }}
+            onKeyDown={(event) => { event.stopPropagation(); }}>
+            {row.tags.slice(0, 2).map(tag => (
+              <TagChip
+                key={tag}
+                tag={tag}
+                active={filterTags.includes(tag.toLowerCase())}
+                t={t}
+                onClick={(event) => { event.stopPropagation(); onFilterTag(tag.toLowerCase()); }}
+              />
+            ))}
+            {row.tags.length > 2 && <span className="so-tagMore">+{row.tags.length - 2}</span>}
+          </span>
+        )}
+        {hint !== '' && <span className="so-cardHint" title={row.cwd || row.workspace?.path || ''}>{hint}</span>}
+        <span className="so-cardTime">{relativeTime(row.session.updatedAt, row.now)}</span>
+        {row.pinned && <span className="so-cardPin" title={t('panel.pinned')}>◆</span>}
+      </div>
+    </div>
+  );
+}
+
 /** One collapsible section. */
 function Section({ section, t, collapsed, onToggle, isStatic = false, virtual = false, tone, children }) {
   return (
@@ -724,6 +795,7 @@ function SessionsPanel({
   const tags = state.tags;
   const prefs = state.prefs;
   const groupBy = prefs.groupBy;
+  const view = prefs.view === 'list' ? 'list' : 'board';
   const showArchived = prefs.archived;
   const collapsed = useMemo(() => new Set(prefs.collapsed), [prefs.collapsed]);
 
@@ -880,6 +952,34 @@ function SessionsPanel({
     return sections;
   }, [rows, groupBy, now, t, workspaceItems, attention]);
 
+  const boardColumns = useMemo(() => {
+    if (view !== 'board') return [];
+    const needs = [];
+    const active = [];
+    const today = [];
+    const earlier = [];
+    for (const row of rows.rows) {
+      if (row.status?.pendingInteraction !== undefined) needs.push(row);
+      else if (row.status?.running === true || row.session.running === true) active.push(row);
+      else if (dayBucket(Number(row.session.updatedAt) || 0, now) === 'today') today.push(row);
+      else earlier.push(row);
+    }
+    return [
+      { key: 'needs', title: t('panel.needs'), tone: 'warn', rows: needs },
+      { key: 'active', title: t('panel.active'), tone: 'ok', rows: active },
+      { key: 'today', title: t('panel.day.today'), tone: 'idle', rows: today },
+      {
+        key: 'earlier',
+        title: t('panel.day.earlier'),
+        tone: undefined,
+        rows: earlier,
+        summary: true,
+        pinned: earlier.filter(row => row.pinned),
+        rest: earlier.length - earlier.filter(row => row.pinned).length,
+      },
+    ];
+  }, [rows, view, now, t]);
+
   const currentId = sessions.find(summary => (summary.retainedBy?.mainView ?? 0) > 0)?.id;
   const errorText = error => (error instanceof Error ? error.message : String(error));
 
@@ -891,8 +991,6 @@ function SessionsPanel({
   };
 
   const updatePrefs = (patch) => savePrefs({ ...prefs, ...patch });
-
-  const setGroupBy = (value) => updatePrefs({ groupBy: value });
 
   const toggleFilterTag = (key) => {
     const next = filterTags.includes(key)
@@ -1069,20 +1167,27 @@ function SessionsPanel({
           </label>
         </div>
         <div className="so-viewRow">
-          <div className="so-segment" role="group" aria-label={t('panel.groupBy')}>
+          <div className="so-segment" role="group" aria-label={t('panel.view')}>
             {[
+              ['board', t('panel.view.board')],
               ['day', t('panel.group.day')],
               ['tag', t('panel.group.tag')],
               ['workspace', t('panel.group.workspace')],
               ['none', t('panel.group.none')],
-            ].map(([value, label]) => (
-              <button key={value} type="button"
-                className={`so-segmentButton${groupBy === value ? ' active' : ''}`}
-                aria-pressed={groupBy === value}
-                onClick={() => { setGroupBy(value); }}>
-                {label}
-              </button>
-            ))}
+            ].map(([value, label]) => {
+              const active = value === 'board' ? view === 'board' : view !== 'board' && groupBy === value;
+              return (
+                <button key={value} type="button"
+                  className={`so-segmentButton${active ? ' active' : ''}`}
+                  aria-pressed={active}
+                  onClick={() => {
+                    if (value === 'board') updatePrefs({ view: 'board' });
+                    else updatePrefs({ view: 'list', groupBy: value });
+                  }}>
+                  {label}
+                </button>
+              );
+            })}
           </div>
           {tagCounts.length === 0
             ? <span className="so-hint">{t('panel.tipTagsShort')}</span>
@@ -1117,6 +1222,48 @@ function SessionsPanel({
         )}
         {actionError !== null && <p className="so-notice">{t('panel.actionFailed', { message: actionError })}</p>}
       </header>
+      {view === 'board' && !searching ? (
+        <div className="so-board">
+          {showEmpty
+            ? <div className="so-empty">{t('panel.empty')}</div>
+            : boardColumns.map(column => (
+            <section className="so-column" key={column.key}>
+              <div className="so-columnHead">
+                {column.tone !== undefined && <span className={`so-toneDot ${column.tone}`} aria-hidden="true" />}
+                <span className="so-columnTitle">{column.title}</span>
+                <span className="so-columnCount">{column.rows.length}</span>
+              </div>
+              <div className="so-columnBody">
+                {column.summary
+                  ? (
+                    <>
+                      {(column.pinned ?? []).map(row => (
+                        <BoardCard key={row.id} row={row} t={t} tone={column.tone}
+                          onOpen={handlers.onOpen} onFilterTag={toggleFilterTag} filterTags={filterTags} />
+                      ))}
+                      {column.rest > 0 && (
+                        <div className="so-summaryCard">
+                          <span>{t('panel.earlierSummary', { count: column.rest })}</span>
+                          <button type="button" className="so-mini"
+                            onClick={() => { updatePrefs({ view: 'list', groupBy: 'day' }); }}>
+                            {t('panel.openTimeline')}
+                          </button>
+                        </div>
+                      )}
+                      {column.rows.length === 0 && <p className="so-columnEmpty">{t('panel.nothing')}</p>}
+                    </>
+                  )
+                  : column.rows.length === 0
+                    ? <p className="so-columnEmpty">{t('panel.nothing')}</p>
+                    : column.rows.map(row => (
+                      <BoardCard key={row.id} row={row} t={t} tone={column.tone}
+                        onOpen={handlers.onOpen} onFilterTag={toggleFilterTag} filterTags={filterTags} />
+                    ))}
+              </div>
+            </section>
+          ))}
+        </div>
+      ) : (
       <div className="so-body" ref={bodyRef}
         onScroll={(event) => { viewState.scrollTop = event.currentTarget.scrollTop; }}>
         {searching && rows.rows.length > 0 && (
@@ -1165,6 +1312,7 @@ function SessionsPanel({
         {showEmpty && <div className="so-empty">{t('panel.empty')}</div>}
         {!showEmpty && searching && rows.rows.length === 0 && <div className="so-empty">{t('panel.noMatch')}</div>}
       </div>
+      )}
     </div>
   );
 }

@@ -44,6 +44,8 @@ var en = {
   "panel.title": "Sessions",
   "panel.searchPlaceholder": "Filter by title, tag, workspace or folder\u2026",
   "panel.showArchived": "Show archived",
+  "panel.view": "View",
+  "panel.view.board": "Board",
   "panel.groupBy": "Group by",
   "panel.group.day": "Timeline",
   "panel.group.tag": "Tags",
@@ -56,6 +58,9 @@ var en = {
   "panel.untagged": "Untagged",
   "panel.noWorkspace": "No workspace",
   "panel.allSessions": "All sessions",
+  "panel.openTimeline": "Open timeline",
+  "panel.nothing": "Nothing here",
+  "panel.earlierSummary": "{count} earlier sessions",
   "panel.tags": "Tags",
   "panel.filters": "Filters",
   "panel.open": "Open",
@@ -95,6 +100,8 @@ var zh = {
   "panel.title": "\u4F1A\u8BDD",
   "panel.searchPlaceholder": "\u6309\u6807\u9898\u3001\u6807\u7B7E\u3001\u5DE5\u4F5C\u533A\u6216\u76EE\u5F55\u8FC7\u6EE4\u2026",
   "panel.showArchived": "\u663E\u793A\u5DF2\u5F52\u6863",
+  "panel.view": "\u89C6\u56FE",
+  "panel.view.board": "\u770B\u677F",
   "panel.groupBy": "\u5206\u7EC4",
   "panel.group.day": "\u65F6\u95F4\u7EBF",
   "panel.group.tag": "\u6807\u7B7E",
@@ -107,6 +114,9 @@ var zh = {
   "panel.untagged": "\u65E0\u6807\u7B7E",
   "panel.noWorkspace": "\u65E0\u5DE5\u4F5C\u533A",
   "panel.allSessions": "\u5168\u90E8\u4F1A\u8BDD",
+  "panel.openTimeline": "\u6253\u5F00\u65F6\u95F4\u7EBF",
+  "panel.nothing": "\u6CA1\u6709\u5185\u5BB9",
+  "panel.earlierSummary": "\u66F4\u65E9\u7684 {count} \u4E2A\u4F1A\u8BDD",
   "panel.tags": "\u6807\u7B7E",
   "panel.filters": "\u7B5B\u9009",
   "panel.open": "\u6253\u5F00",
@@ -218,6 +228,25 @@ var STYLE = `
 .so-tagMore { flex:none; font-size:10px; color:var(--dsw-alias-label-secondary); }
 .so-tagEditor { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:4px 8px 8px 32px; }
 .so-tagInput { height:24px; min-width:120px; padding:0 8px; border:1px solid var(--dsw-alias-brand-primary); border-radius:5px; background:var(--dsw-alias-bg-base); color:var(--dsw-alias-label-primary); font:inherit; font-size:12px; }
+.so-board { flex:1 1 auto; min-height:0; display:flex; gap:12px; overflow-x:auto; padding:12px clamp(10px,3vw,30px) 20px; }
+.so-column { flex:1 1 240px; min-width:230px; max-width:380px; display:flex; flex-direction:column; min-height:0; }
+.so-columnHead { flex:none; display:flex; align-items:center; gap:6px; padding:2px 6px 8px; }
+.so-columnTitle { font-size:12px; font-weight:600; letter-spacing:.02em; }
+.so-columnCount { font-size:11px; color:var(--dsw-alias-label-secondary); font-variant-numeric:tabular-nums; }
+.so-columnBody { flex:1 1 auto; min-height:0; overflow-y:auto; display:flex; flex-direction:column; gap:6px; padding:0 2px 8px; }
+.so-card { flex:none; display:flex; flex-direction:column; gap:5px; padding:8px 10px; border:1px solid var(--dsw-alias-border-l1); border-left:3px solid var(--dsw-alias-border-l2); border-radius:8px; background:var(--dsw-alias-bg-layer-1); cursor:pointer; }
+.so-card:hover { border-color:var(--dsw-alias-border-l2); background:var(--dsw-alias-bg-layer-2); }
+.so-card.warn { border-left-color:var(--dsw-alias-state-warn-primary); }
+.so-card.ok { border-left-color:var(--dsw-alias-state-success-primary); }
+.so-card.idle { border-left-color:var(--dsw-alias-state-idle-primary); }
+.so-cardTitle { font-size:12.5px; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.so-cardMeta { display:flex; align-items:center; gap:4px; min-width:0; }
+.so-cardTags { display:flex; align-items:center; gap:3px; flex:none; max-width:55%; overflow:hidden; }
+.so-cardHint { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:10.5px; color:var(--dsw-alias-label-secondary); }
+.so-cardTime { flex:none; font-size:10.5px; color:var(--dsw-alias-label-secondary); font-variant-numeric:tabular-nums; }
+.so-cardPin { flex:none; font-size:10px; color:var(--dsw-alias-brand-primary); }
+.so-summaryCard { flex:none; display:flex; flex-direction:column; gap:8px; padding:12px; border:1px dashed var(--dsw-alias-border-l2); border-radius:8px; color:var(--dsw-alias-label-secondary); font-size:12px; }
+.so-columnEmpty { padding:16px 6px; font-size:11px; color:var(--dsw-alias-label-secondary); }
 .so-empty { padding:48px 12px; text-align:center; color:var(--dsw-alias-label-secondary); font-size:13px; }
 .so-search:focus-visible, .so-button:focus-visible, .so-mini:focus-visible, .so-chevronButton:focus-visible, .so-row:focus-visible, .so-select:focus-visible, .so-tag:focus-visible, .so-tagInput:focus-visible { outline:2px solid var(--dsw-alias-brand-primary); outline-offset:1px; }
 `;
@@ -298,13 +327,14 @@ function normalizePrefs(value, resetCollapsed = false) {
   const prefs = isObject(value) ? value : {};
   const groupBy = ["day", "tag", "workspace", "none"].includes(prefs.groupBy) ? prefs.groupBy : "day";
   const collapsed = resetCollapsed ? ["day:earlier"] : Array.isArray(prefs.collapsed) ? prefs.collapsed.filter((key) => typeof key === "string" && key !== "").slice(0, 100) : ["day:earlier"];
-  return { archived: prefs.archived === true, groupBy, collapsed };
+  const view = prefs.view === "list" ? "list" : "board";
+  return { archived: prefs.archived === true, groupBy, collapsed, view };
 }
 function emptyState() {
   return {
     version: 2,
     tags: {},
-    prefs: { archived: false, groupBy: "day", collapsed: ["day:earlier"] },
+    prefs: { archived: false, groupBy: "day", collapsed: ["day:earlier"], view: "board" },
     updatedAt: 0
   };
 }
@@ -653,6 +683,66 @@ function SessionRow({ row, t, current, highlight = false, handlers, onFilterTag,
     }
   );
 }
+function BoardCard({ row, t, tone, onOpen, onFilterTag, filterTags }) {
+  const hint = row.workspace !== null && row.workspace !== void 0 ? String(row.workspace.title || basename(row.workspace.path ?? "")) : displayPath(row.cwd);
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+    "div",
+    {
+      className: `so-card${tone === void 0 ? "" : ` ${tone}`}`,
+      role: "button",
+      tabIndex: 0,
+      "aria-label": `${t("panel.title")}: ${row.title}`,
+      onClick: () => {
+        onOpen(row.id);
+      },
+      onKeyDown: (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onOpen(row.id);
+        }
+      },
+      children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "so-cardTitle", children: row.title }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "so-cardMeta", children: [
+          row.tags.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+            "span",
+            {
+              className: "so-cardTags",
+              onClick: (event) => {
+                event.stopPropagation();
+              },
+              onKeyDown: (event) => {
+                event.stopPropagation();
+              },
+              children: [
+                row.tags.slice(0, 2).map((tag) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+                  TagChip,
+                  {
+                    tag,
+                    active: filterTags.includes(tag.toLowerCase()),
+                    t,
+                    onClick: (event) => {
+                      event.stopPropagation();
+                      onFilterTag(tag.toLowerCase());
+                    }
+                  },
+                  tag
+                )),
+                row.tags.length > 2 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "so-tagMore", children: [
+                  "+",
+                  row.tags.length - 2
+                ] })
+              ]
+            }
+          ),
+          hint !== "" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "so-cardHint", title: row.cwd || row.workspace?.path || "", children: hint }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "so-cardTime", children: relativeTime(row.session.updatedAt, row.now) }),
+          row.pinned && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "so-cardPin", title: t("panel.pinned"), children: "\u25C6" })
+        ] })
+      ]
+    }
+  );
+}
 function Section({ section, t, collapsed, onToggle, isStatic = false, virtual = false, tone, children }) {
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "so-section", children: [
     /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: `so-sectionHead${virtual ? " virtual" : ""}`, children: [
@@ -746,6 +836,7 @@ function SessionsPanel({
   const tags = state.tags;
   const prefs = state.prefs;
   const groupBy = prefs.groupBy;
+  const view = prefs.view === "list" ? "list" : "board";
   const showArchived = prefs.archived;
   const collapsed = (0, import_react.useMemo)(() => new Set(prefs.collapsed), [prefs.collapsed]);
   const tagsOf = (sessionId) => tags[sessionId] ?? [];
@@ -902,6 +993,33 @@ function SessionsPanel({
     if (source.length > 0) push("all", t("panel.allSessions"), "", source);
     return sections;
   }, [rows, groupBy, now, t, workspaceItems, attention]);
+  const boardColumns = (0, import_react.useMemo)(() => {
+    if (view !== "board") return [];
+    const needs = [];
+    const active = [];
+    const today = [];
+    const earlier = [];
+    for (const row of rows.rows) {
+      if (row.status?.pendingInteraction !== void 0) needs.push(row);
+      else if (row.status?.running === true || row.session.running === true) active.push(row);
+      else if (dayBucket(Number(row.session.updatedAt) || 0, now) === "today") today.push(row);
+      else earlier.push(row);
+    }
+    return [
+      { key: "needs", title: t("panel.needs"), tone: "warn", rows: needs },
+      { key: "active", title: t("panel.active"), tone: "ok", rows: active },
+      { key: "today", title: t("panel.day.today"), tone: "idle", rows: today },
+      {
+        key: "earlier",
+        title: t("panel.day.earlier"),
+        tone: void 0,
+        rows: earlier,
+        summary: true,
+        pinned: earlier.filter((row) => row.pinned),
+        rest: earlier.length - earlier.filter((row) => row.pinned).length
+      }
+    ];
+  }, [rows, view, now, t]);
   const currentId = sessions.find((summary) => (summary.retainedBy?.mainView ?? 0) > 0)?.id;
   const errorText = (error) => error instanceof Error ? error.message : String(error);
   const toggleSection = (key) => {
@@ -911,7 +1029,6 @@ function SessionsPanel({
     savePrefs({ ...prefs, collapsed: [...next] });
   };
   const updatePrefs = (patch) => savePrefs({ ...prefs, ...patch });
-  const setGroupBy = (value) => updatePrefs({ groupBy: value });
   const toggleFilterTag = (key) => {
     const next = filterTags.includes(key) ? filterTags.filter((tag) => tag !== key) : [...filterTags, key];
     viewState.filterTags = next;
@@ -1093,24 +1210,29 @@ function SessionsPanel({
         ] })
       ] }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "so-viewRow", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "so-segment", role: "group", "aria-label": t("panel.groupBy"), children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "so-segment", role: "group", "aria-label": t("panel.view"), children: [
+          ["board", t("panel.view.board")],
           ["day", t("panel.group.day")],
           ["tag", t("panel.group.tag")],
           ["workspace", t("panel.group.workspace")],
           ["none", t("panel.group.none")]
-        ].map(([value, label]) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-          "button",
-          {
-            type: "button",
-            className: `so-segmentButton${groupBy === value ? " active" : ""}`,
-            "aria-pressed": groupBy === value,
-            onClick: () => {
-              setGroupBy(value);
+        ].map(([value, label]) => {
+          const active = value === "board" ? view === "board" : view !== "board" && groupBy === value;
+          return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+            "button",
+            {
+              type: "button",
+              className: `so-segmentButton${active ? " active" : ""}`,
+              "aria-pressed": active,
+              onClick: () => {
+                if (value === "board") updatePrefs({ view: "board" });
+                else updatePrefs({ view: "list", groupBy: value });
+              },
+              children: label
             },
-            children: label
-          },
-          value
-        )) }),
+            value
+          );
+        }) }),
         tagCounts.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "so-hint", children: t("panel.tipTagsShort") }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "so-tagScroll", children: [
           tagCounts.map(([key, entry]) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
             TagChip,
@@ -1143,7 +1265,53 @@ function SessionsPanel({
       ] }),
       actionError !== null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "so-notice", children: t("panel.actionFailed", { message: actionError }) })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+    view === "board" && !searching ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "so-board", children: showEmpty ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "so-empty", children: t("panel.empty") }) : boardColumns.map((column) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "so-column", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "so-columnHead", children: [
+        column.tone !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: `so-toneDot ${column.tone}`, "aria-hidden": "true" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "so-columnTitle", children: column.title }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "so-columnCount", children: column.rows.length })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "so-columnBody", children: column.summary ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+        (column.pinned ?? []).map((row) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          BoardCard,
+          {
+            row,
+            t,
+            tone: column.tone,
+            onOpen: handlers.onOpen,
+            onFilterTag: toggleFilterTag,
+            filterTags
+          },
+          row.id
+        )),
+        column.rest > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "so-summaryCard", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: t("panel.earlierSummary", { count: column.rest }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+            "button",
+            {
+              type: "button",
+              className: "so-mini",
+              onClick: () => {
+                updatePrefs({ view: "list", groupBy: "day" });
+              },
+              children: t("panel.openTimeline")
+            }
+          )
+        ] }),
+        column.rows.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "so-columnEmpty", children: t("panel.nothing") })
+      ] }) : column.rows.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "so-columnEmpty", children: t("panel.nothing") }) : column.rows.map((row) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+        BoardCard,
+        {
+          row,
+          t,
+          tone: column.tone,
+          onOpen: handlers.onOpen,
+          onFilterTag: toggleFilterTag,
+          filterTags
+        },
+        row.id
+      )) })
+    ] }, column.key)) }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
       "div",
       {
         className: "so-body",
