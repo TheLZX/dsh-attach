@@ -217,13 +217,18 @@ profile = "desktop"
 
 ## Listing
 
-`--list` prints `ID`, `AGE`, `STATE`, `CWD`, and `TITLE`. Subagent sessions are
-hidden unless `--all` is used. The interactive picker also hides subagents; use
+`--list` prints `ID`, `AGE`, `STATE`, `CWD`, and `TITLE`. `STATE` is
+`approval`, `question`, `plan`, `running`, `done`, `failed`, `blank`, or `idle`; older
+Hosts report only `running`, `blank`, and `idle`. Subagent sessions are hidden
+unless `--all` is used. The interactive Sessions board also hides subagents; use
 `/subagent list` inside a session.
 
 `--list --json` prints one `{"items":[...]}` object for scripts. It applies the
 same `--all` filter and newest-first order, but keeps full `sessionId`, `cwd`,
-`title`, `agentPreset`, and `model` values instead of truncating columns.
+`title`, `agentPreset`, and `model` values instead of truncating columns. Rows
+also carry `pending`, `pendingKnown`, `pendingComplete`, `lastTurn`, and
+`unread`; on older Hosts `pendingKnown` is false and the status objects are
+null.
 
 ```sh
 dsh-attach --list --json

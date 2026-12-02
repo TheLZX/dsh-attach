@@ -21,6 +21,11 @@ test('session lifecycle routes round-trip through the socket', async () => {
       agentPreset: 'standard',
       model: { provider: 'p', model: 'm' },
       blankHint: false,
+      pending: null,
+      pendingKnown: true,
+      pendingComplete: true,
+      lastTurn: null,
+      unread: false,
     });
     assert.deepEqual(list.items[1], {
       sessionId: 's2',
@@ -35,6 +40,11 @@ test('session lifecycle routes round-trip through the socket', async () => {
       agentPreset: null,
       model: null,
       blankHint: false,
+      pending: null,
+      pendingKnown: true,
+      pendingComplete: true,
+      lastTurn: null,
+      unread: false,
     });
 
     await expectRouteError(client.request('session.cancel'), 'attach/no-session');
@@ -475,4 +485,76 @@ test('goal read and completion routes use the goal service', async () => {
     assert.equal(calls.filter((call) => call[0] === 'goals.get').at(-1)[1], 's1');
     services.agents = agents;
   });
+});
+
+test('session status tracks unread turns and clears them on mark-read', async () => {
+  await withAttachHost(async ({ client, listeners }) => {
+    const emitTurn = (sessionId, turn, failed = false) => {
+      const listener = listeners.get('session/event');
+      assert.equal(typeof listener, 'function');
+      listener({ id: sessionId }, {
+        type: 'turn/end',
+        data: { turn, reason: { kind: failed ? 'error' : 'complete' } },
+      });
+    };
+    const itemFor = async (sessionId) => {
+      const list = await client.request('session.list');
+      return list.items.find((item) => item.sessionId === sessionId);
+    };
+
+    emitTurn('s1', 2);
+    let item = await itemFor('s1');
+    assert.equal(item.unread, true);
+    assert.equal(item.lastTurn.turn, 2);
+    assert.equal(item.lastTurn.failed, false);
+
+    const frameSeen = once(client, 'frame');
+    await client.request('session.open', { sessionId: 's1' });
+    await frameSeen;
+    item = await itemFor('s1');
+    assert.equal(item.unread, false);
+
+    emitTurn('s1', 3, true);
+    item = await itemFor('s1');
+    assert.equal(item.unread, true);
+    assert.equal(item.lastTurn.failed, true);
+
+    await client.request('session.markRead');
+    item = await itemFor('s1');
+    assert.equal(item.unread, false);
+  });
+});
+
+test('session.list reports the pending interaction held for a session', async () => {
+  await withAttachHost(async ({ client, listeners }) => {
+    const approval = listeners.get('approval/request');
+    assert.equal(typeof approval, 'function');
+    // The bridge holds the request until a terminal or the Web answers; the
+    // returned promise is intentionally not awaited by this fixture.
+    void approval({
+      agent: { session: { id: 's1' } },
+      toolName: 'Bash',
+      callId: 'call-1',
+      signal: new AbortController().signal,
+    }, () => {});
+
+    const list = await client.request('session.list');
+    const item = list.items.find((entry) => entry.sessionId === 's1');
+    assert.equal(item.pendingKnown, true);
+    assert.equal(item.pending.kind, 'approval');
+    assert.equal(item.pending.toolName, 'Bash');
+    assert.equal(item.pending.count, 1);
+
+    const untouched = list.items.find((entry) => entry.sessionId === 's2');
+    assert.equal(untouched.pending, null);
+  });
+});
+
+test('session.list marks pending unavailable when the Web owns both kinds', async () => {
+  await withAttachHost(async ({ client }) => {
+    const list = await client.request('session.list');
+    assert.equal(list.items[0].pending, null);
+    assert.equal(list.items[0].pendingKnown, false);
+    assert.equal(list.items[0].pendingComplete, false);
+  }, { config: { approvals: 'web', questions: 'web' } });
 });

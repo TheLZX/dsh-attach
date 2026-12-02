@@ -88,13 +88,19 @@ show more rows.
 | `a` | Archive/unarchive. |
 | `p` | Pin/unpin. |
 | `Ctrl+A` | Show/hide archived. |
+| `Space` | Expand/collapse read-only session details. |
+| `Tab` | Filter: All → Needs → Working → Finished (Status-capable Hosts). |
+| `F` | Windowed/fullscreen. |
 | `/` or printable | Search. |
 | `Ctrl+U`, `Ctrl+W`, `Backspace` | Clear/delete search. |
 | `Enter` | Select. |
-| `Esc` | Close. |
+| `Esc` | Close details first, then the picker. |
 
-`Esc` closes the picker, not just search. `n` is a search character once search
-is active.
+Session rows are grouped `Needs you`, `Working`, `Finished`, `Idle`; a large
+`Idle` group starts collapsed when there is active work. Marks are
+`!` needs you, `●` working, `✓` done, `✕` failed, with idle unmarked. `n` is a
+search character once search is active. The board refreshes while open without
+moving the selected session.
 
 ## Subagent picker
 

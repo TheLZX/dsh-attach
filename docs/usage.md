@@ -428,8 +428,10 @@ rejects `--cache-root @cwd`.
 ## Session listing
 
 `--list` prints `ID`, `AGE`, `STATE`, `CWD`, and `TITLE`; subagent Sessions are
-hidden unless `--all` is used. `--list --json` prints one object with the same
-filtering and newest-first order, but no truncation:
+hidden unless `--all` is used. `STATE` is `approval`, `question`, `plan`, `running`,
+`done`, `failed`, `blank`, or `idle`; older Hosts report only `running`,
+`blank`, and `idle`. `--list --json` prints one object with the same filtering
+and newest-first order, but no truncation:
 
 ```sh
 dsh-attach --list --json
@@ -449,11 +451,24 @@ dsh-attach --list --json --all
       "parentSessionId": null,
       "origin": "user",
       "agentPreset": "minimal",
-      "model": { "provider": "provider", "model": "model" }
+      "model": { "provider": "provider", "model": "model" },
+      "pending": null,
+      "pendingKnown": true,
+      "pendingComplete": true,
+      "lastTurn": null,
+      "unread": false
     }
   ]
 }
 ```
+
+`pending` is the highest-precedence interaction the bridge is holding
+(`{kind, toolName, at, count}`); `pendingKnown` is false when the bridge cannot
+see either kind of request, and `pendingComplete` is false when it sees some but
+not all of them. `lastTurn` is the latest completed turn the Host observed
+(`{turn, at, failed}`); `unread` means it ended since the terminal last opened
+or acknowledged the Session. On older Hosts `pendingKnown` is false and
+`pending`/`lastTurn` are null.
 
 ## Turn folding
 
@@ -478,12 +493,32 @@ visible. `/status` and the activity line show timing and activity.
 
 ## Sessions
 
-No arguments opens the picker. Rows show title/workspace, cwd, subagent count,
-age. Current session `★`, running `●`, pinned `◆`. Search by typing or `/`.
+No arguments opens the Sessions board. Rows are grouped by what needs you:
+`Needs you` (approval, question, or plan review), `Working`, `Finished` (a turn
+ended since you last opened it), and `Idle`. Each row shows title/workspace,
+status detail, subagent count, and age.
+
+Status marks: `!` needs you, `●` working, `✓` done, `✕` failed; idle rows have
+no mark. `◆` pinned, `★` current. Precedence is pending interaction > running >
+unread completion > idle, matching the Web sidebar. `Finished` means the turn
+ended since your last visit, not that every background job or subagent stopped.
+
+The board refreshes every couple of seconds while open. Refreshes keep the
+same session selected, and rows stay frozen while a search query is active. A
+large `Idle` group starts collapsed when other groups have rows; expand it with
+`Enter` or `Right` on the header. Search still matches collapsed rows. `Tab` cycles
+All/Needs/Working/Finished; `Space` expands read-only details. Pending rows show
+the tool name, not the full command: open the session to approve with the full
+risk context.
 
 Picker keys: `n` new, `f` fork, `a` archive/unarchive, `p` pin/unpin,
-`Ctrl+A` archived, `Enter` open, `Esc` close, `Ctrl+U`/`Ctrl+W`/`Backspace`
-search.
+`Ctrl+A` archived, `Enter` open, `Space` details, `Tab` filter, `F` fullscreen,
+`Esc` close (details first), `Ctrl+U`/`Ctrl+W`/`Backspace` search.
+
+Status comes from the Host's `session.status` capability. Older Hosts show
+`Working` and `Idle` only. When approvals or questions are answered by the Web
+UI, the footer points at the Web UI for those pending states instead of
+guessing.
 
 ```text
 dsh-attach -s <id> / --reattach <id>

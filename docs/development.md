@@ -92,6 +92,7 @@ Client notifications: `frame`, `session.error`, `approval`, `question`,
 | `session.create` / `rename` | Create/rename; optional preset. |
 | `session.fork` | Fork at latest turn or `atSeq`. |
 | `session.archive` / `unarchive` / `pin` / `unpin` | Workspace lifecycle. |
+| `session.markRead` | Acknowledge the followed Session's latest completed turn. |
 | `session.presets` | Agent-preset roster. |
 | `session.selectModel` / `model.catalog` | Model route. |
 | `commands.list` / `execute` | Host slash commands. |
@@ -129,6 +130,7 @@ Changing the wire format requires a `PROTOCOL_VERSION` bump and both sides.
 | `lib/host/session-allow.js` | Host-side callId argument lookup and session-rule evaluation. |
 | `lib/host/sandbox-roots.js` | Runtime `registerWritableRoot` bookkeeping, validation, and disposal. |
 | `lib/host/subagents.js` | Catalog mapping/counts. |
+| `lib/host/session-status.js` | Cross-Session last-turn/read/pending facts for the Sessions board. |
 | `lib/host/subagent-control.js` | Control capability detection. |
 | `lib/host/shell-env.js` | Bounded `HERDR_*` merge. |
 | `lib/host/session-env.js` | Per-connection Session env; cross-connection Herdr/cache-root merge and shell.resolve bridge. |
@@ -228,6 +230,7 @@ Steps:
 | Host | Behavior |
 |---|---|
 | 0.8.0+ | Pending interaction replay/broadcast. |
+| Newer | `session.status` fields (`pending`, `lastTurn`, `unread`) and `session.markRead`; older Hosts degrade to running/idle. |
 | 0.10.0+ | Host commands and subagent history (recommended). |
 | 0.11.7+ | Lightweight `subagent.summary`. |
 | 0.13.0+ | Active subagent IDs for peek. |

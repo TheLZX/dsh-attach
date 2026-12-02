@@ -4,6 +4,7 @@ import test from 'node:test';
 import { stripTerminalSequences } from '@earendil-works/pi-tui';
 
 import { ApprovalPanel, FilterList, LoadingPanel, PickerPanel } from '../lib/client/panels.js';
+import { buildSessionBoard, sessionDetails } from '../lib/client/session-list.js';
 import { selectTheme } from '../lib/client/theme.js';
 
 function makePanel() {
@@ -169,6 +170,7 @@ test('groups sessions and collapses by workspace', () => {
 
   list.setFilter('Two');
   assert.equal(list.filtered.some((item) => item.value === 's2'), true);
+  assert.equal(list.getSelectedItem()?.value, 's2');
   assert.equal(list.filtered.some((item) => item.groupKey === 'h' && item.kind === 'group'), true);
   assert.equal(list.filtered.some((item) => item.value === 's1'), false);
 
@@ -319,4 +321,57 @@ test('pages the picker while the search input stays active', () => {
   assert.equal(list.getSelectedItem()?.value, '2');
   panel.handleInput('\x1b[5~');
   assert.equal(list.getSelectedItem()?.value, '0');
+});
+
+test('renders the attention board with status glyphs and a details preview', () => {
+  const now = Date.now();
+  const base = { origin: 'session', cwd: '/work', updatedAt: now, pending: null, pendingKnown: true, lastTurn: null, unread: false };
+  const board = buildSessionBoard({
+    sessions: [
+      { ...base, sessionId: 'needs', title: 'auth refactor', cwd: '/work/api', pending: { kind: 'approval', toolName: 'Bash', at: now - 12_000, count: 1 } },
+      { ...base, sessionId: 'working', title: 'fix flaky test', running: true },
+      { ...base, sessionId: 'done', title: 'release notes', unread: true, lastTurn: { turn: 2, at: now - 60_000, failed: false } },
+      { ...base, sessionId: 'failed', title: 'migrate cache', unread: true, lastTurn: { turn: 3, at: now - 120_000, failed: true } },
+      { ...base, sessionId: 'idle', title: 'weekly cleanup', updatedAt: now - 90_000 },
+    ],
+    workspaceView: { items: [], archivedSessionIds: [] },
+  });
+  const list = new FilterList(board.items, 10, selectTheme);
+  const panel = new PickerPanel('Sessions', list, {
+    requestRender: () => {},
+    preview: (item) => sessionDetails(item),
+  });
+  const lines = panel.render(100).map((line) => stripTerminalSequences(line).trimEnd());
+  const text = lines.join('\n');
+  assert.match(text, /▾ Needs you · 1/u);
+  assert.match(text, /▾ Working · 1/u);
+  assert.match(text, /▾ Finished · 2/u);
+  assert.match(text, /▾ Idle · 1/u);
+  assert.match(text, /! +auth refactor/u);
+  assert.match(text, /● +fix flaky test/u);
+  assert.match(text, /✓ +release notes/u);
+  assert.match(text, /✕ +migrate cache/u);
+  const idleLine = lines.find((line) => line.includes('weekly cleanup'));
+  assert.ok(idleLine !== undefined);
+  assert.doesNotMatch(idleLine, /○/u);
+
+  const needsIndex = list.filtered.findIndex((item) => item.value === 'needs');
+  list.setSelectedIndex(needsIndex);
+  const preview = stripTerminalSequences(panel.render(100).join('\n'));
+  assert.match(preview, /waiting for approval/u);
+  assert.match(preview, /tool {6}Bash/u);
+});
+
+test('an exclusive status group search reveals only the matching rows', () => {
+  const items = [
+    { kind: 'group', groupKey: 'idle', value: 'group:idle', label: 'Idle · 3', exclusive: true },
+    { kind: 'session', groupKey: 'idle', value: 's1', label: 'alpha' },
+    { kind: 'session', groupKey: 'idle', value: 's2', label: 'beta' },
+    { kind: 'session', groupKey: 'idle', value: 's3', label: 'gamma' },
+  ];
+  const list = new FilterList(items, 10, selectTheme);
+  list.setFilter('beta');
+  assert.deepEqual(list.filtered.map((item) => item.value), ['group:idle', 's2']);
+  list.setFilter('idle');
+  assert.deepEqual(list.filtered.map((item) => item.value), ['group:idle', 's1', 's2', 's3']);
 });

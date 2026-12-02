@@ -105,7 +105,9 @@ and generic-client examples.
 
 ## Features
 
-- **Sessions**: list, resume, create, fork, archive/unarchive, pin/unpin, presets.
+- **Sessions board**: attention-first `Needs you` / `Working` / `Finished` /
+  `Idle` groups, live refresh, read-only details, status filters, plus resume,
+  create, fork, archive/unarchive, pin/unpin, and presets.
 - **Live view**: streaming text/reasoning/tools, turn folding, timestamps,
   activity labels, token/context/permission status.
 - **Interaction**: approvals with risk facts, session/always/reject-note quick
@@ -126,7 +128,8 @@ and generic-client examples.
   deltas, tool calls with bounded arguments, tool results, interactions), the
   session id is printed early so a timeout or `SIGTERM` can resume with `-s`,
   and `--allow-dir`, `--permission`, `--model`, `--preset`, `--title`, `-f`,
-  and `-o` scope the run. `--list --json` lists sessions, `--models [--json]`
+  and `-o` scope the run. `--list --json` lists sessions with pending/unread
+  status when the Host supports it, `--models [--json]`
   prints the Host model catalog, and `--approval-rules` (including `@default`)
   scopes approvals.
 - **Claude/Multica adapter**: `dsh-attach-claude` speaks Claude Code's
@@ -188,6 +191,11 @@ See [Security](docs/security.md).
 - In `--ssh`/`--remote` mode `/desktop` is disabled and local `HERDR_*`
   variables are not forwarded; the remote Host is not auto-started.
 - Loaded history defaults to 300 messages; paging reads further back.
+- The Sessions board's pending/unread status needs a Host with the
+  `session.status` capability; older Hosts show running/idle only. Read marks
+  live in Host memory and reset when the Host restarts; attach clients share
+  them, but a completion acknowledged only in the Web UI can still show as
+  `Finished` in a terminal until that Session is opened there.
 
 ## License
 
