@@ -7,7 +7,7 @@
  * pin the partitioning so a view change cannot silently move a Session.
  */
 
-import { tagKey } from '../shared/document.js';
+import { DAY_BUCKETS, daySectionKey, tagKey } from '../shared/document.js';
 import { isSubagentSession, workspaceIdOf } from '../shared/session.js';
 
 /** @param {unknown} value @returns {string} */
@@ -71,6 +71,17 @@ export function rowState(row) {
   if (rowRunning(row)) return 'running';
   if (row.status?.completionUnread === true) return 'unread';
   return 'idle';
+}
+
+/**
+ * Whether a Session is visible under the archive preference.
+ * @param {string} sessionId
+ * @param {Set<string>} archived
+ * @param {boolean} showArchived
+ * @returns {boolean}
+ */
+export function isVisibleSession(sessionId, archived, showArchived) {
+  return showArchived || !archived.has(sessionId);
 }
 
 /** @param {number} timestamp @param {number} now @returns {'today'|'yesterday'|'week'|'earlier'} */
@@ -147,8 +158,8 @@ export function buildRows({
   let archivedHidden = 0;
   for (const summary of sessions) {
     const id = summary.id;
+    if (!isVisibleSession(id, archived, showArchived)) { archivedHidden += 1; continue; }
     const isArchived = archived.has(id);
-    if (isArchived && !showArchived) { archivedHidden += 1; continue; }
     const workspace = workspaceBySession.get(id) ?? null;
     const rowTags = tags[id] ?? [];
     const title = text(summary.title).trim() || text(summary.displayTitle) || id;
@@ -186,7 +197,7 @@ export function buildTagCounts({ sessions, tags, archived, showArchived, filterT
   const wanted = filterTag === null ? null : tagKey(filterTag);
   const map = new Map();
   for (const summary of sessions) {
-    if (archived.has(summary.id) && !showArchived) continue;
+    if (!isVisibleSession(summary.id, archived, showArchived)) continue;
     for (const tag of tags[summary.id] ?? []) {
       const key = tagKey(tag);
       const entry = map.get(key) ?? { label: tag, count: 0 };
@@ -262,11 +273,11 @@ export function buildStream({ rows, focus, groupBy, now, t, workspaceItems }) {
   };
 
   if (groupBy === 'day') {
-    const buckets = { today: [], yesterday: [], week: [], earlier: [] };
+    const buckets = Object.fromEntries(DAY_BUCKETS.map(bucket => [bucket, []]));
     for (const row of source) buckets[dayBucket(Number(row.session.updatedAt) || 0, now)].push(row);
-    for (const key of ['today', 'yesterday', 'week', 'earlier']) {
-      if (buckets[key].length === 0) continue;
-      push(`day:${key}`, t(`panel.day.${key}`), '', buckets[key]);
+    for (const bucket of DAY_BUCKETS) {
+      if (buckets[bucket].length === 0) continue;
+      push(daySectionKey(bucket), t(`panel.day.${bucket}`), '', buckets[bucket]);
     }
     return sections;
   }

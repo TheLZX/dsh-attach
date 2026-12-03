@@ -56,8 +56,16 @@ export function viewOf(prefs) {
   return isObject(prefs) && prefs.view === 'list' ? 'list' : 'board';
 }
 
+/** Day buckets, in Timeline order. */
+export const DAY_BUCKETS = Object.freeze(['today', 'yesterday', 'week', 'earlier']);
+
+/** @param {string} bucket @returns {string} */
+export function daySectionKey(bucket) {
+  return `day:${bucket}`;
+}
+
 /** The collapse keys a fresh document starts with. */
-export const DEFAULT_COLLAPSED = ['day:earlier'];
+export const DEFAULT_COLLAPSED = Object.freeze([daySectionKey('earlier')]);
 
 /** @param {unknown} value @returns {value is Record<string, unknown>} */
 export function isObject(value) {

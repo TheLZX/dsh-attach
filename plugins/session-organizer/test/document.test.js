@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  DAY_BUCKETS,
   DEFAULT_COLLAPSED,
   GROUP_BY,
   GROUP_OPTIONS,
   MAX_TAG_LENGTH,
+  daySectionKey,
   MAX_TAGS_PER_SESSION,
   emptyState,
   isLegacyState,
@@ -161,4 +163,10 @@ test('dropped counts distinct tags, not duplicate requests', () => {
   const full = Array.from({ length: MAX_TAGS_PER_SESSION }, (_, index) => `tag-${index}`);
   assert.deepEqual(planTagOperation(full, { add: ['x', 'X'] }), { tags: full, dropped: 1 });
   assert.deepEqual(planTagOperation(full, { add: ['x', 'y', 'X'] }), { tags: full, dropped: 2 });
+});
+
+test('day buckets and the default collapse share one key', () => {
+  assert.deepEqual([...DAY_BUCKETS], ['today', 'yesterday', 'week', 'earlier']);
+  assert.deepEqual([...DEFAULT_COLLAPSED], [daySectionKey('earlier')]);
+  assert.equal(daySectionKey('earlier'), 'day:earlier');
 });

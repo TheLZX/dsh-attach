@@ -56,7 +56,11 @@ var VIEW_OPTIONS = Object.freeze([
 function viewOf(prefs) {
   return isObject(prefs) && prefs.view === "list" ? "list" : "board";
 }
-var DEFAULT_COLLAPSED = ["day:earlier"];
+var DAY_BUCKETS = Object.freeze(["today", "yesterday", "week", "earlier"]);
+function daySectionKey(bucket) {
+  return `day:${bucket}`;
+}
+var DEFAULT_COLLAPSED = Object.freeze([daySectionKey("earlier")]);
 function isObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -361,6 +365,9 @@ function rowState(row) {
   if (row.status?.completionUnread === true) return "unread";
   return "idle";
 }
+function isVisibleSession(sessionId, archived, showArchived) {
+  return showArchived || !archived.has(sessionId);
+}
 function dayBucket(timestamp, now) {
   const start = new Date(now);
   start.setHours(0, 0, 0, 0);
@@ -401,11 +408,11 @@ function buildRows({
   let archivedHidden = 0;
   for (const summary of sessions) {
     const id = summary.id;
-    const isArchived = archived.has(id);
-    if (isArchived && !showArchived) {
+    if (!isVisibleSession(id, archived, showArchived)) {
       archivedHidden += 1;
       continue;
     }
+    const isArchived = archived.has(id);
     const workspace = workspaceBySession.get(id) ?? null;
     const rowTags = tags[id] ?? [];
     const title = text(summary.title).trim() || text(summary.displayTitle) || id;
@@ -436,7 +443,7 @@ function buildTagCounts({ sessions, tags, archived, showArchived, filterTag }) {
   const wanted = filterTag === null ? null : tagKey(filterTag);
   const map = /* @__PURE__ */ new Map();
   for (const summary of sessions) {
-    if (archived.has(summary.id) && !showArchived) continue;
+    if (!isVisibleSession(summary.id, archived, showArchived)) continue;
     for (const tag of tags[summary.id] ?? []) {
       const key = tagKey(tag);
       const entry = map.get(key) ?? { label: tag, count: 0 };
@@ -486,11 +493,11 @@ function buildStream({ rows, focus, groupBy, now, t, workspaceItems }) {
     sections.push({ key, title, path, count: sectionRows.length, rows: sectionRows, virtual, ...summarize(sectionRows) });
   };
   if (groupBy === "day") {
-    const buckets = { today: [], yesterday: [], week: [], earlier: [] };
+    const buckets = Object.fromEntries(DAY_BUCKETS.map((bucket) => [bucket, []]));
     for (const row of source) buckets[dayBucket(Number(row.session.updatedAt) || 0, now)].push(row);
-    for (const key of ["today", "yesterday", "week", "earlier"]) {
-      if (buckets[key].length === 0) continue;
-      push(`day:${key}`, t(`panel.day.${key}`), "", buckets[key]);
+    for (const bucket of DAY_BUCKETS) {
+      if (buckets[bucket].length === 0) continue;
+      push(daySectionKey(bucket), t(`panel.day.${bucket}`), "", buckets[bucket]);
     }
     return sections;
   }

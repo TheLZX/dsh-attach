@@ -9,6 +9,7 @@ import {
   buildTagCounts,
   dayBucket,
   displayPath,
+  isVisibleSession,
   rowRunning,
   rowState,
   runKind,
@@ -66,6 +67,13 @@ test('runKind separates the own turn from subagents', () => {
   assert.equal(runKind({ ...base, session: { running: true } }), 'own');
   assert.equal(runKind({ ...base, agents: { total: 1, running: 1 } }), 'agents');
   assert.equal(runKind({ ...base, session: { running: true }, agents: { total: 1, running: 1 } }), 'own');
+});
+
+test('isVisibleSession is the one archive visibility rule', () => {
+  const archived = new Set(['hidden']);
+  assert.equal(isVisibleSession('hidden', archived, false), false);
+  assert.equal(isVisibleSession('hidden', archived, true), true);
+  assert.equal(isVisibleSession('shown', archived, false), true);
 });
 
 test('rowState applies the shared priority', () => {
