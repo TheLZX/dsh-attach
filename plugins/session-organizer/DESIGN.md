@@ -47,8 +47,8 @@ definition the Host and the Client share:
 - A tag is trimmed, loses leading `#`, has whitespace runs replaced by `-`,
   and is capped at 32 characters.
 - A session keeps at most 12 tags; adding is case-insensitive deduplicated.
-  `planTagOperation(existing, { add, remove, set })` is the only place that
-  computes the next list and how many additions the cap dropped.
+  `mergePlan` is the only place that computes the next list and how many
+  distinct additions the cap dropped; `planTagOperation` is its public wrapper.
 - `groupBy` is one of `day`, `tag`, `workspace`, `none`; `view` is `board`
   or `list`; `archived` is a boolean; `collapsed` is a bounded list of
   section keys.

@@ -67,12 +67,17 @@ function mergePlan(existing, operation = {}) {
   const removed = new Set((Array.isArray(operation.remove) ? operation.remove : []).map((tag) => tagKey(normalizeTag(tag))).filter((key) => key !== ""));
   const next = setMode ? [] : (Array.isArray(existing) ? existing : []).filter((tag) => !removed.has(tagKey(tag)));
   let dropped = 0;
+  const droppedKeys = /* @__PURE__ */ new Set();
   for (const raw of setMode ? operation.set : Array.isArray(operation.add) ? operation.add : []) {
     const tag = normalizeTag(raw);
     if (tag === "") continue;
-    if (next.some((existingTag) => tagKey(existingTag) === tagKey(tag))) continue;
+    const key = tagKey(tag);
+    if (next.some((existingTag) => tagKey(existingTag) === key)) continue;
     if (next.length >= MAX_TAGS_PER_SESSION) {
-      dropped += 1;
+      if (!droppedKeys.has(key)) {
+        droppedKeys.add(key);
+        dropped += 1;
+      }
       continue;
     }
     next.push(tag);
@@ -1268,8 +1273,8 @@ function SessionsPanel({
     element?.scrollIntoView({ block: "nearest" });
   }, [activeResultId]);
   const editorHosts = /* @__PURE__ */ new Set();
-  const renderRows = (rowList, highlightId = null) => rowList.map((row) => {
-    const showEditor = !readOnly && tagEditor === row.id && !editorHosts.has(row.id);
+  const renderRows = (rowList, highlightId = null, hidden = false) => rowList.map((row) => {
+    const showEditor = !readOnly && !hidden && tagEditor === row.id && !editorHosts.has(row.id);
     if (showEditor) editorHosts.add(row.id);
     return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_react.Fragment, { children: [
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
@@ -1494,7 +1499,7 @@ function SessionsPanel({
                 tone: entry.tone,
                 readOnly,
                 virtual: true,
-                children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "so-rows", children: renderRows(entry.rows) })
+                children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "so-rows", children: renderRows(entry.rows, null, collapsed.has(entry.key)) })
               },
               entry.key
             )),
@@ -1508,7 +1513,7 @@ function SessionsPanel({
                   toggleSection(section.key);
                 },
                 readOnly,
-                children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "so-rows", children: renderRows(section.rows) })
+                children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "so-rows", children: renderRows(section.rows, null, collapsed.has(section.key)) })
               },
               section.key
             ))

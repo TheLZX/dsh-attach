@@ -691,8 +691,8 @@ function SessionsPanel({
   // A Session can appear in more than one section (Tags view repeats a row
   // per tag); the editor must render once per render pass.
   const editorHosts = new Set();
-  const renderRows = (rowList, highlightId = null) => rowList.map((row) => {
-    const showEditor = !readOnly && tagEditor === row.id && !editorHosts.has(row.id);
+  const renderRows = (rowList, highlightId = null, hidden = false) => rowList.map((row) => {
+    const showEditor = !readOnly && !hidden && tagEditor === row.id && !editorHosts.has(row.id);
     if (showEditor) editorHosts.add(row.id);
     return (
       <Fragment key={row.id}>
@@ -901,7 +901,7 @@ function SessionsPanel({
                 readOnly={readOnly}
                 virtual
               >
-                <div className="so-rows">{renderRows(entry.rows)}</div>
+                <div className="so-rows">{renderRows(entry.rows, null, collapsed.has(entry.key))}</div>
               </Section>
             ))}
             {stream.map(section => (
@@ -913,7 +913,7 @@ function SessionsPanel({
                 onToggle={() => { toggleSection(section.key); }}
                 readOnly={readOnly}
               >
-                <div className="so-rows">{renderRows(section.rows)}</div>
+                <div className="so-rows">{renderRows(section.rows, null, collapsed.has(section.key))}</div>
               </Section>
             ))}
           </>

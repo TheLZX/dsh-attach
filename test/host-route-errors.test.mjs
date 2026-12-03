@@ -508,6 +508,14 @@ test('session tags degrade without the organizer and forward through its service
       dropped: 0,
     });
 
+    services.sessionOrganizerTags.add = async () => ({ tags: ['Review', 'nightly'], dropped: 1 });
+    assert.deepEqual(await client.request('session.tags', { sessionId: 's1', add: ['nightly'] }), {
+      supported: true,
+      sessionId: 's1',
+      tags: ['Review', 'nightly'],
+      dropped: 1,
+    });
+
     const described = await client.request('host.describe');
     assert.ok(described.host.capabilities.includes('session.tags'));
   });

@@ -89,18 +89,24 @@ function mergePlan(existing, operation = {}) {
     ? []
     : (Array.isArray(existing) ? existing : []).filter(tag => !removed.has(tagKey(tag)));
   let dropped = 0;
+  const droppedKeys = new Set();
   for (const raw of setMode ? operation.set : (Array.isArray(operation.add) ? operation.add : [])) {
     const tag = normalizeTag(raw);
     if (tag === '') continue;
-    if (next.some(existingTag => tagKey(existingTag) === tagKey(tag))) continue;
-    if (next.length >= MAX_TAGS_PER_SESSION) { dropped += 1; continue; }
+    const key = tagKey(tag);
+    if (next.some(existingTag => tagKey(existingTag) === key)) continue;
+    if (next.length >= MAX_TAGS_PER_SESSION) {
+      if (!droppedKeys.has(key)) { droppedKeys.add(key); dropped += 1; }
+      continue;
+    }
     next.push(tag);
   }
   return { tags: next, dropped };
 }
 
 /**
- * Apply removals and additions, deduplicating case-insensitively.
+ * Apply removals and additions, deduplicating case-insensitively. Additions
+ * beyond `MAX_TAGS_PER_SESSION` are dropped.
  * @param {readonly string[]} existing
  * @param {readonly unknown[] | undefined} add
  * @param {readonly unknown[] | undefined} remove

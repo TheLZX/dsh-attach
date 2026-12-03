@@ -2,7 +2,7 @@
  * The organizer document store: transport and cache for tags and preferences.
  *
  * This module is the only place the panel talks to `/session-organizer/*`.
- * It owns three invariants the views rely on:
+ * It owns four invariants the views rely on:
  *
  * 1. A failed load leaves the document read-only (`writable: false`); the
  *    view must never write a document it could not read.

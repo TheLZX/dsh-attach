@@ -205,6 +205,20 @@ test('a multi-tag Session renders exactly one tag editor in Tags view', () => {
   assert.equal(tagEditors, 1);
 });
 
+test('a collapsed section cannot claim the tag editor', () => {
+  const data = fixture({ tags: { 'session-1': ['a', 'b'] } });
+  const snapshot = ready({
+    state: {
+      version: 2,
+      tags: { 'session-1': ['a', 'b'] },
+      prefs: { archived: false, groupBy: 'tag', collapsed: ['tag:a'], view: 'list' },
+      updatedAt: 1,
+    },
+  });
+  const { tagEditors } = renderPanel(snapshot, data, { initialState: { 2: 'session-1' } });
+  assert.equal(tagEditors, 1);
+});
+
 test('the list view renders a tagged, agent-running row', () => {
   const data = fixture({ tags: { 'session-1': ['Review'] }, agents: { 'session-1': { total: 2, running: 1 } } });
   const snapshot = ready({

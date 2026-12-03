@@ -153,3 +153,9 @@ test('setSessionTags owns the empty-key rule without mutating the input', () => 
   assert.deepEqual(setSessionTags(tags, 'a', ['z']), { a: ['z'], b: ['y'] });
   assert.deepEqual(tags, { a: ['x'], b: ['y'] });
 });
+
+test('dropped counts distinct tags, not duplicate requests', () => {
+  const full = Array.from({ length: MAX_TAGS_PER_SESSION }, (_, index) => `tag-${index}`);
+  assert.deepEqual(planTagOperation(full, { add: ['x', 'X'] }), { tags: full, dropped: 1 });
+  assert.deepEqual(planTagOperation(full, { add: ['x', 'y', 'X'] }), { tags: full, dropped: 2 });
+});
