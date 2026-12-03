@@ -284,6 +284,11 @@ function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs = SAVE_
         const body = await readStateBody();
         if (!isObject(body) || !isObject(body.state)) return;
         const incoming = normalizeState(body.state);
+        if (snapshot.writable !== true) {
+          update({ state: incoming, writable: true, loadError: null, error: null, status: "ready" });
+          if (isLegacyState(body.state) || body.migrated === true) savePrefs(incoming.prefs);
+          return;
+        }
         if (snapshot.state === null) return;
         update({ state: { ...snapshot.state, tags: incoming.tags } });
       } catch {

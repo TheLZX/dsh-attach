@@ -240,6 +240,30 @@ test('a tag refresh waits for a pending write', async () => {
   assert.deepEqual(store.getSnapshot().state.tags, { 'session-1': ['new'] });
 });
 
+test('a successful refresh recovers a failed load', async () => {
+  let stateCalls = 0;
+  const fetchImpl = fakeFetch({
+    [STATE_URL]: () => {
+      stateCalls += 1;
+      return stateCalls === 1
+        ? json({}, 503)
+        : json(stateOf({}, { 'session-1': ['keep'] }).body);
+    },
+    [TAGS_URL]: () => json({ sessionId: 'session-1', tags: ['keep', 'new'], dropped: 0 }),
+  });
+  const store = createOrganizerStore({ fetchImpl, debounceMs: 0 });
+
+  await store.load();
+  assert.equal(store.getSnapshot().writable, false);
+  await store.refreshTags();
+  assert.equal(store.getSnapshot().writable, true);
+  assert.equal(store.getSnapshot().loadError, null);
+  assert.deepEqual(store.getSnapshot().state.tags, { 'session-1': ['keep'] });
+
+  const result = await store.changeTags('session-1', { add: ['new'] });
+  assert.deepEqual(result, { tags: ['keep', 'new'], dropped: 0 });
+});
+
 test('a retry after a failed load becomes writable', async () => {
   let attempts = 0;
   const fetchImpl = fakeFetch({

@@ -167,6 +167,14 @@ export function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs 
         const body = await readStateBody();
         if (!isObject(body) || !isObject(body.state)) return;
         const incoming = normalizeState(body.state);
+        if (snapshot.writable !== true) {
+          // The load failed earlier; a complete read now proves the document is
+          // available again, so restore write access instead of waiting for a
+          // manual retry.
+          update({ state: incoming, writable: true, loadError: null, error: null, status: 'ready' });
+          if (isLegacyState(body.state) || body.migrated === true) savePrefs(incoming.prefs);
+          return;
+        }
         if (snapshot.state === null) return;
         update({ state: { ...snapshot.state, tags: incoming.tags } });
       } catch {
