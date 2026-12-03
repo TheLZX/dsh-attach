@@ -528,6 +528,63 @@ test('session/resume opens the session without replaying history', async () => {
   }
 });
 
+test('session/new accepts a client title and announces it', async () => {
+  const io = start();
+  try {
+    const { response } = await io.call('session/new', {
+      cwd: '/work',
+      _meta: { title: 'Client named' },
+    }).result;
+    assert.equal(response.error, undefined);
+    const sessionClient = io.sessions()[0];
+    assert.ok(sessionClient.requests.some((entry) => entry.method === 'session.rename'
+      && entry.params.title === 'Client named'));
+
+    const update = await io.reader.next();
+    assert.equal(update.method, 'session/update');
+    assert.equal(update.params.sessionId, 's1');
+    assert.deepEqual(update.params.update, { sessionUpdate: 'session_info_update', title: 'Client named' });
+  } finally {
+    await io.stop();
+  }
+});
+
+test('a session title event is forwarded as session_info_update', async () => {
+  const io = start();
+  try {
+    await io.call('session/new', { cwd: '/work' }).result;
+    const sessionClient = io.sessions()[0];
+    sessionClient.emit('frame', {
+      sessionId: 's1',
+      frame: { type: 'event', event: { type: 'session/title', data: { title: 'Live title' } } },
+    });
+
+    const update = await io.reader.next();
+    assert.equal(update.method, 'session/update');
+    assert.deepEqual(update.params.update, { sessionUpdate: 'session_info_update', title: 'Live title' });
+  } finally {
+    await io.stop();
+  }
+});
+
+test('session/load announces the stored title', async () => {
+  const io = start({
+    snapshot: snapshotFrame([
+      { type: 'event', event: { type: 'session/title', data: { title: 'Stored title' } } },
+    ]),
+  });
+  try {
+    const { response } = await io.call('session/load', { sessionId: 's1' }).result;
+    assert.equal(response.error, undefined);
+
+    const update = await io.reader.next();
+    assert.equal(update.method, 'session/update');
+    assert.deepEqual(update.params.update, { sessionUpdate: 'session_info_update', title: 'Stored title' });
+  } finally {
+    await io.stop();
+  }
+});
+
 test('session/list filters subagents and cwd and emits ISO timestamps', async () => {
   const items = [
     { sessionId: 'new', title: 'new', cwd: '/work', updatedAt: 3000, origin: 'user' },

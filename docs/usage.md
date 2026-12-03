@@ -322,8 +322,11 @@ one JSON object per line. The agent speaks ACP v1:
   `session/set_mode`, `session/set_model`, `session/prompt`, and the
   `session/cancel` notification.
 - `session/update` notifications stream `agent_message_chunk`,
-  `agent_thought_chunk`, `tool_call`, `tool_call_update`, and
-  `current_mode_update`.
+  `agent_thought_chunk`, `tool_call`, `tool_call_update`,
+  `current_mode_update`, and `session_info_update` for title changes.
+- `session/list` reports each Session's DSH title. A client that wants to name
+  a new Session can send `_meta.title` (or `title`) on `session/new`; the
+  adapter renames it before the first prompt and announces the title.
 - Approvals arrive as `session/request_permission` requests with
   `allow_once`, `allow_always`, and `reject_once` options. `allow_always`
   mirrors a narrow session rule to the Host when it supports
