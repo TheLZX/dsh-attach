@@ -129,7 +129,11 @@ export function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs 
     prefsTimer = setTimeout(() => { prefsTimer = null; void flushPrefs(); }, debounceMs);
   }
 
-  /** Load the document once; on failure the page stays read-only. */
+  /**
+   * Load the document once. On failure it installs `emptyState()` and leaves
+   * `writable: false`; a legacy document also schedules one prefs write so the
+   * Host persists the normalized shape.
+   */
   async function load() {
     update({ status: 'loading' });
     try {

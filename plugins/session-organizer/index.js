@@ -108,8 +108,12 @@ function enqueue(operation) {
 }
 
 /**
+ * Apply one tag operation to the document.
+ * Resolves to the Session's new tags and the number of additions the 12-tag
+ * cap refused. A bad sessionId is a 400; a too-large document is a 413; all
+ * operations are serialized by the process-wide enqueue.
  * @param {{ sessionId: string, add?: unknown[], remove?: unknown[], set?: unknown[] }} request
- * @returns {Promise<string[]>}
+ * @returns {Promise<{ tags: string[], dropped: number }>}
  */
 function applyTags(request) {
   const sessionId = typeof request.sessionId === 'string' ? request.sessionId.trim() : '';
