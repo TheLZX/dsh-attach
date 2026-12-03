@@ -7,7 +7,16 @@
  * pin the partitioning so a view change cannot silently move a Session.
  */
 
-import { DAY_BUCKET_TABLE, DAY_BUCKETS, daySectionKey, tagKey } from '../shared/document.js';
+import {
+  DAY_BUCKET_TABLE,
+  DAY_BUCKETS,
+  TAG_GROUP,
+  TIMELINE_GROUP,
+  TODAY_BUCKET,
+  WORKSPACE_GROUP,
+  daySectionKey,
+  tagKey,
+} from '../shared/document.js';
 import { isSubagentSession, workspaceIdOf } from '../shared/session.js';
 
 /** Synthetic section for Sessions without tags. */
@@ -42,6 +51,11 @@ export function basename(path) {
   return parts.length === 0 ? path : parts[parts.length - 1];
 }
 
+/** The label a workspace contributes to a row or section. */
+export function workspaceLabel(workspace) {
+  return String(workspace?.title || basename(workspace?.path ?? ''));
+}
+
 /** @param {string} path @returns {string} */
 export function displayPath(path) {
   return normalizeSlashes(path).replace(/^\/(?:Users|home)\/[^/]+/, '~');
@@ -54,9 +68,7 @@ export function displayPath(path) {
  * @returns {string}
  */
 export function sessionHint(row) {
-  return row.workspace
-    ? String(row.workspace.title || basename(row.workspace.path ?? ''))
-    : displayPath(row.cwd);
+  return row.workspace ? workspaceLabel(row.workspace) : displayPath(row.cwd);
 }
 
 /**
@@ -289,7 +301,7 @@ export function buildStream({ rows, focus, groupBy, now, t, workspaceItems }) {
     sections.push({ key, title, path, count: sectionRows.length, rows: sectionRows, virtual, ...summarize(sectionRows) });
   };
 
-  if (groupBy === 'day') {
+  if (groupBy === TIMELINE_GROUP) {
     const buckets = Object.fromEntries(DAY_BUCKETS.map(bucket => [bucket, []]));
     for (const row of source) buckets[dayBucket(Number(row.session.updatedAt) || 0, now)].push(row);
     for (const bucket of DAY_BUCKETS) {
@@ -299,7 +311,7 @@ export function buildStream({ rows, focus, groupBy, now, t, workspaceItems }) {
     return sections;
   }
 
-  if (groupBy === 'tag') {
+  if (groupBy === TAG_GROUP) {
     const groups = new Map();
     const untagged = [];
     for (const row of source) {
@@ -318,7 +330,7 @@ export function buildStream({ rows, focus, groupBy, now, t, workspaceItems }) {
     return sections;
   }
 
-  if (groupBy === 'workspace') {
+  if (groupBy === WORKSPACE_GROUP) {
     const byWorkspace = new Map();
     const loose = [];
     for (const row of source) {
@@ -336,7 +348,7 @@ export function buildStream({ rows, focus, groupBy, now, t, workspaceItems }) {
     });
     for (const entry of ordered) {
       const id = workspaceIdOf(entry.workspace);
-      push(workspaceSectionKey(id), String(entry.workspace.title || basename(entry.workspace.path ?? '')), String(entry.workspace.path ?? ''), entry.rows);
+      push(workspaceSectionKey(id), workspaceLabel(entry.workspace), String(entry.workspace.path ?? ''), entry.rows);
     }
     if (loose.length > 0) push(NO_WORKSPACE_SECTION, t('panel.noWorkspace'), '', loose);
     return sections;
@@ -375,7 +387,7 @@ export function buildBoard({ rows, now, t }) {
     const state = rowState(row);
     if (state === 'needs') needs.push(row);
     else if (state === 'running') active.push(row);
-    else if (dayBucket(Number(row.session.updatedAt) || 0, now) === 'today') today.push(row);
+    else if (dayBucket(Number(row.session.updatedAt) || 0, now) === TODAY_BUCKET) today.push(row);
     else earlier.push(row);
   }
   return [

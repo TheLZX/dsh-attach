@@ -15,11 +15,13 @@ import {
   runKind,
   selectSessions,
   sessionHint,
+  workspaceLabel,
   NO_WORKSPACE_SECTION,
   UNTAGGED_SECTION,
   tagSectionKey,
   workspaceSectionKey,
 } from '../src/client/derive.js';
+import { FLAT_GROUP, TAG_GROUP, TIMELINE_GROUP, WORKSPACE_GROUP } from '../src/shared/document.js';
 
 const NOW = new Date(2026, 11, 3, 12, 0, 0).getTime();
 const DAY = 86_400_000;
@@ -198,14 +200,14 @@ test('buildStream hides attention rows and groups the rest by day', () => {
     session('older', { updatedAt: NOW - 10 * DAY }),
   ], { statuses });
   const focus = buildAttention(rows);
-  const sections = buildStream({ rows, focus, groupBy: 'day', now: NOW, t, workspaceItems: [] });
+  const sections = buildStream({ rows, focus, groupBy: TIMELINE_GROUP, now: NOW, t, workspaceItems: [] });
   assert.deepEqual(sections.map(section => section.key), ['day:today', 'day:yesterday', 'day:earlier']);
   assert.deepEqual(sections.flatMap(section => section.rows.map(row => row.id)).sort(), ['older', 'today', 'yesterday']);
 });
 
 test('buildStream duplicates multi-tag rows and keeps untagged last', () => {
   const rows = rowsOf([session('both'), session('none')], { tags: { both: ['a', 'b'] } });
-  const sections = buildStream({ rows, focus: buildAttention(rows), groupBy: 'tag', now: NOW, t, workspaceItems: [] });
+  const sections = buildStream({ rows, focus: buildAttention(rows), groupBy: TAG_GROUP, now: NOW, t, workspaceItems: [] });
   assert.deepEqual(sections.map(section => section.key), ['tag:a', 'tag:b', UNTAGGED_SECTION]);
   assert.equal(sections[0].rows[0].id, 'both');
   assert.equal(sections[1].rows[0].id, 'both');
@@ -218,7 +220,7 @@ test('buildStream groups by workspace order and falls back to no workspace', () 
   const byWorkspace = new Map([['a', first], ['b', second]]);
   const rows = rowsOf([session('a'), session('b'), session('c')], { workspaceBySession: byWorkspace });
   const sections = buildStream({
-    rows, focus: buildAttention(rows), groupBy: 'workspace', now: NOW, t,
+    rows, focus: buildAttention(rows), groupBy: WORKSPACE_GROUP, now: NOW, t,
     workspaceItems: [first, second],
   });
   assert.deepEqual(sections.map(section => section.key), ['workspace:w1', 'workspace:w2', NO_WORKSPACE_SECTION]);
@@ -229,7 +231,7 @@ test('buildStream groups by workspace order and falls back to no workspace', () 
 
 test('buildStream with no grouping returns one flat section', () => {
   const rows = rowsOf([session('a'), session('b')]);
-  const sections = buildStream({ rows, focus: buildAttention(rows), groupBy: 'none', now: NOW, t, workspaceItems: [] });
+  const sections = buildStream({ rows, focus: buildAttention(rows), groupBy: FLAT_GROUP, now: NOW, t, workspaceItems: [] });
   assert.equal(sections.length, 1);
   assert.equal(sections[0].key, 'all');
   assert.deepEqual(sections[0].rows.map(row => row.id), ['a', 'b']);
@@ -260,7 +262,7 @@ test('synthetic sections cannot collide with real tag or workspace keys', () => 
     tags: { 'untagged-tag': ['untagged'] },
   });
   const tagSections = buildStream({
-    rows: tagData, focus: buildAttention(tagData), groupBy: 'tag', now: NOW, t, workspaceItems: [],
+    rows: tagData, focus: buildAttention(tagData), groupBy: TAG_GROUP, now: NOW, t, workspaceItems: [],
   });
   const tagKeys = tagSections.map(section => section.key);
   assert.deepEqual(tagKeys, [tagSectionKey('untagged'), UNTAGGED_SECTION]);
@@ -271,10 +273,16 @@ test('synthetic sections cannot collide with real tag or workspace keys', () => 
     workspaceBySession: new Map([['in-none', noneWorkspace]]),
   });
   const workspaceSections = buildStream({
-    rows: workspaceData, focus: buildAttention(workspaceData), groupBy: 'workspace', now: NOW, t,
+    rows: workspaceData, focus: buildAttention(workspaceData), groupBy: WORKSPACE_GROUP, now: NOW, t,
     workspaceItems: [noneWorkspace],
   });
   const workspaceKeys = workspaceSections.map(section => section.key);
   assert.deepEqual(workspaceKeys, [workspaceSectionKey('none'), NO_WORKSPACE_SECTION]);
   assert.equal(new Set(workspaceKeys).size, workspaceKeys.length);
+});
+
+test('workspaceLabel is the single workspace display rule', () => {
+  assert.equal(workspaceLabel({ title: 'WS', path: '/ws' }), 'WS');
+  assert.equal(workspaceLabel({ path: '/ws' }), 'ws');
+  assert.equal(workspaceLabel(undefined), '');
 });

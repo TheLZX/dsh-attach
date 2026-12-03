@@ -42,11 +42,14 @@ function isValidSessionId(value) {
 var MAX_TAG_LENGTH = 32;
 var MAX_TAGS_PER_SESSION = 12;
 var TIMELINE_GROUP = "day";
+var TAG_GROUP = "tag";
+var WORKSPACE_GROUP = "workspace";
+var FLAT_GROUP = "none";
 var GROUP_OPTIONS = Object.freeze([
   Object.freeze({ value: TIMELINE_GROUP, labelKey: "panel.group.day" }),
-  Object.freeze({ value: "tag", labelKey: "panel.group.tag" }),
-  Object.freeze({ value: "workspace", labelKey: "panel.group.workspace" }),
-  Object.freeze({ value: "none", labelKey: "panel.group.none" })
+  Object.freeze({ value: TAG_GROUP, labelKey: "panel.group.tag" }),
+  Object.freeze({ value: WORKSPACE_GROUP, labelKey: "panel.group.workspace" }),
+  Object.freeze({ value: FLAT_GROUP, labelKey: "panel.group.none" })
 ]);
 var GROUP_BY = GROUP_OPTIONS.map((option) => option.value);
 var VIEW_OPTIONS = Object.freeze([
@@ -67,6 +70,7 @@ var DAY_BUCKET_TABLE = Object.freeze([
   Object.freeze({ key: "earlier", startOffsetMs: -Infinity })
 ]);
 var DAY_BUCKETS = Object.freeze(DAY_BUCKET_TABLE.map((bucket) => bucket.key));
+var TODAY_BUCKET = DAY_BUCKETS[0];
 function daySectionKey(bucket) {
   return `day:${bucket}`;
 }
@@ -368,11 +372,14 @@ function basename(path) {
   const parts = normalizeSlashes(path).split("/").filter((part) => part !== "");
   return parts.length === 0 ? path : parts[parts.length - 1];
 }
+function workspaceLabel(workspace) {
+  return String(workspace?.title || basename(workspace?.path ?? ""));
+}
 function displayPath(path) {
   return normalizeSlashes(path).replace(/^\/(?:Users|home)\/[^/]+/, "~");
 }
 function sessionHint(row) {
-  return row.workspace ? String(row.workspace.title || basename(row.workspace.path ?? "")) : displayPath(row.cwd);
+  return row.workspace ? workspaceLabel(row.workspace) : displayPath(row.cwd);
 }
 function runKind(row) {
   if (row.status?.running === true || row.session.running === true) return "own";
@@ -515,7 +522,7 @@ function buildStream({ rows, focus, groupBy, now, t, workspaceItems }) {
   const push = (key, title, path, sectionRows, virtual = false) => {
     sections.push({ key, title, path, count: sectionRows.length, rows: sectionRows, virtual, ...summarize(sectionRows) });
   };
-  if (groupBy === "day") {
+  if (groupBy === TIMELINE_GROUP) {
     const buckets = Object.fromEntries(DAY_BUCKETS.map((bucket) => [bucket, []]));
     for (const row of source) buckets[dayBucket(Number(row.session.updatedAt) || 0, now)].push(row);
     for (const bucket of DAY_BUCKETS) {
@@ -524,7 +531,7 @@ function buildStream({ rows, focus, groupBy, now, t, workspaceItems }) {
     }
     return sections;
   }
-  if (groupBy === "tag") {
+  if (groupBy === TAG_GROUP) {
     const groups = /* @__PURE__ */ new Map();
     const untagged = [];
     for (const row of source) {
@@ -544,7 +551,7 @@ function buildStream({ rows, focus, groupBy, now, t, workspaceItems }) {
     if (untagged.length > 0) push(UNTAGGED_SECTION, t("panel.untagged"), "", untagged);
     return sections;
   }
-  if (groupBy === "workspace") {
+  if (groupBy === WORKSPACE_GROUP) {
     const byWorkspace = /* @__PURE__ */ new Map();
     const loose = [];
     for (const row of source) {
@@ -565,7 +572,7 @@ function buildStream({ rows, focus, groupBy, now, t, workspaceItems }) {
     });
     for (const entry of ordered) {
       const id = workspaceIdOf(entry.workspace);
-      push(workspaceSectionKey(id), String(entry.workspace.title || basename(entry.workspace.path ?? "")), String(entry.workspace.path ?? ""), entry.rows);
+      push(workspaceSectionKey(id), workspaceLabel(entry.workspace), String(entry.workspace.path ?? ""), entry.rows);
     }
     if (loose.length > 0) push(NO_WORKSPACE_SECTION, t("panel.noWorkspace"), "", loose);
     return sections;
@@ -582,7 +589,7 @@ function buildBoard({ rows, now, t }) {
     const state = rowState(row);
     if (state === "needs") needs.push(row);
     else if (state === "running") active.push(row);
-    else if (dayBucket(Number(row.session.updatedAt) || 0, now) === "today") today.push(row);
+    else if (dayBucket(Number(row.session.updatedAt) || 0, now) === TODAY_BUCKET) today.push(row);
     else earlier.push(row);
   }
   return [

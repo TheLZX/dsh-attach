@@ -31,15 +31,18 @@ export const MAX_TAG_LENGTH = 32;
 /** Distinct tags kept per Session. */
 export const MAX_TAGS_PER_SESSION = 12;
 
-/** The grouping the Timeline entry opens. */
+/** Named grouping values used by the switch and the derivations. */
 export const TIMELINE_GROUP = 'day';
+export const TAG_GROUP = 'tag';
+export const WORKSPACE_GROUP = 'workspace';
+export const FLAT_GROUP = 'none';
 
 /** Supported list-view groupings, in switcher order. */
 export const GROUP_OPTIONS = Object.freeze([
   Object.freeze({ value: TIMELINE_GROUP, labelKey: 'panel.group.day' }),
-  Object.freeze({ value: 'tag', labelKey: 'panel.group.tag' }),
-  Object.freeze({ value: 'workspace', labelKey: 'panel.group.workspace' }),
-  Object.freeze({ value: 'none', labelKey: 'panel.group.none' }),
+  Object.freeze({ value: TAG_GROUP, labelKey: 'panel.group.tag' }),
+  Object.freeze({ value: WORKSPACE_GROUP, labelKey: 'panel.group.workspace' }),
+  Object.freeze({ value: FLAT_GROUP, labelKey: 'panel.group.none' }),
 ]);
 
 export const GROUP_BY = GROUP_OPTIONS.map(option => option.value);
@@ -76,6 +79,9 @@ export const DAY_BUCKET_TABLE = Object.freeze([
 ]);
 
 export const DAY_BUCKETS = Object.freeze(DAY_BUCKET_TABLE.map(bucket => bucket.key));
+
+/** The bucket the board's Today column uses. */
+export const TODAY_BUCKET = DAY_BUCKETS[0];
 
 /** @param {string} bucket @returns {string} */
 export function daySectionKey(bucket) {
