@@ -1,0 +1,148 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+
+import { apply } from '../index.js';
+
+const CONTROLLER_ITEMS = [
+  { sessionId: 'root', running: false },
+  { sessionId: 'sub-1', origin: 'subagent', parentSessionId: 'root', running: true },
+  { sessionId: 'sub-2', origin: 'subagent', parentSessionId: 'sub-1', running: true },
+];
+
+function useHome(t) {
+  const home = mkdtempSync(join(tmpdir(), 'dsh-organizer-'));
+  process.env.DSH_HOME = home;
+  mkdirSync(join(home, 'session-organizer'), { recursive: true });
+  t.after(() => { rmSync(home, { recursive: true, force: true }); });
+  return home;
+}
+
+function harness(controller = { async list() { return { items: CONTROLLER_ITEMS }; } }) {
+  const routes = new Map();
+  const provided = new Map();
+  const webCtx = {
+    effect(fn) { fn(); return () => {}; },
+    get(name) { return name === 'sessionController' ? controller : undefined; },
+    webServer: {
+      register(route) {
+        routes.set(route.path, route);
+        return () => routes.delete(route.path);
+      },
+    },
+  };
+  const ctx = {
+    inject(_names, callback) { callback(webCtx); return () => {}; },
+    effect(fn) { return fn(); },
+    reflect: { provide(name, value) { provided.set(name, value); return () => provided.delete(name); } },
+  };
+  apply(ctx);
+  return { routes, provided };
+}
+
+function call(routes, path, method, body) {
+  return new Promise((resolve, reject) => {
+    const handler = routes.get(path)?.handler;
+    if (handler === undefined) {
+      reject(new Error(`route ${path} missing`));
+      return;
+    }
+    const text = body === undefined ? '' : (typeof body === 'string' ? body : JSON.stringify(body));
+    const request = {
+      method,
+      headers: {},
+      async *[Symbol.asyncIterator]() {
+        if (text !== '') yield Buffer.from(text, 'utf8');
+      },
+    };
+    let status = 0;
+    const response = {
+      writeHead(code) { status = code; return this; },
+      end(text) { resolve({ status, body: text === undefined || text === '' ? null : JSON.parse(text) }); },
+    };
+    handler(request, response).catch(reject);
+  });
+}
+
+test('state, prefs, tags and the service share one document', async (t) => {
+  const home = useHome(t);
+  const { routes, provided } = harness();
+
+  const empty = await call(routes, '/session-organizer/state', 'GET');
+  assert.equal(empty.status, 200);
+  assert.equal(empty.body.state.version, 2);
+
+  const prefs = await call(routes, '/session-organizer/prefs', 'PUT', {
+    prefs: { archived: true, groupBy: 'tag', view: 'list' },
+  });
+  assert.equal(prefs.status, 200);
+  assert.deepEqual(prefs.body.state.prefs, {
+    archived: true,
+    groupBy: 'tag',
+    collapsed: ['day:earlier'],
+    view: 'list',
+  });
+
+  const tags = await call(routes, '/session-organizer/tags', 'POST', {
+    sessionId: ' session-1 ',
+    add: ['#Review', 'review', 'bug'],
+  });
+  assert.equal(tags.status, 200);
+  assert.equal(tags.body.sessionId, 'session-1', 'the echo is trimmed');
+  assert.deepEqual(tags.body.tags, ['Review', 'bug']);
+
+  const after = await call(routes, '/session-organizer/state', 'GET');
+  assert.deepEqual(after.body.state.tags, { 'session-1': ['Review', 'bug'] });
+
+  const service = provided.get('sessionOrganizerTags');
+  assert.deepEqual(await service.get('session-1'), ['Review', 'bug']);
+  assert.ok(home.length > 0);
+});
+
+test('malformed JSON is a 400', async (t) => {
+  useHome(t);
+  const { routes } = harness();
+
+  const badTags = await call(routes, '/session-organizer/tags', 'POST', '{');
+  assert.equal(badTags.status, 400);
+  assert.equal(badTags.body.code, 'tags-failed');
+
+  const badPrefs = await call(routes, '/session-organizer/prefs', 'PUT', '{');
+  assert.equal(badPrefs.status, 400);
+  assert.equal(badPrefs.body.code, 'prefs-failed');
+});
+
+test('version-1 state is normalized on read', async (t) => {
+  const home = useHome(t);
+  writeFileSync(join(home, 'session-organizer', 'state.json'), JSON.stringify({
+    version: 1,
+    groups: [{ id: 'g1', path: '/tmp/x' }],
+    prefs: { collapsed: ['other'] },
+    tags: { 'session-1': ['Review'] },
+  }));
+  const { routes } = harness();
+
+  const state = await call(routes, '/session-organizer/state', 'GET');
+  assert.equal(state.status, 200);
+  assert.equal(state.body.migrated, true);
+  assert.equal(state.body.state.version, 2);
+  assert.equal(Object.hasOwn(state.body.state, 'groups'), false);
+  assert.deepEqual(state.body.state.tags, { 'session-1': ['Review'] });
+  assert.equal(state.body.state.prefs.view, 'board');
+});
+
+test('agents reports counts and a controller failure is a 503', async (t) => {
+  useHome(t);
+  const good = harness();
+  const counts = await call(good.routes, '/session-organizer/agents', 'GET');
+  assert.equal(counts.status, 200);
+  assert.deepEqual(counts.body, { counts: { root: { total: 2, running: 2 } } });
+
+  useHome(t);
+  const bad = harness({ async list() { throw new Error('offline'); } });
+  const failed = await call(bad.routes, '/session-organizer/agents', 'GET');
+  assert.equal(failed.status, 503);
+  assert.equal(failed.body.code, 'agents-failed');
+});

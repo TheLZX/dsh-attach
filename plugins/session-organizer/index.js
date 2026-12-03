@@ -6,6 +6,9 @@
  * registry and the session log stay read-only, and a Workspace is just an
  * attribute the Client reads from DSH.
  *
+ * It also mounts the read-only `/agents` route, which delegates subagent
+ * counting to `src/host/agents.js`.
+ *
  * Callers in this Host may inject `sessionOrganizerTags` and call
  * `add(sessionId, tags)`, `remove(sessionId, tags)`, `set(sessionId, tags)`,
  * or `get(sessionId)`.
@@ -142,7 +145,11 @@ async function readJsonBody(request) {
     chunks.push(chunk);
   }
   if (size === 0) return null;
-  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    throw Object.assign(new Error('invalid JSON body'), { statusCode: 400 });
+  }
 }
 
 /**
@@ -266,8 +273,9 @@ export function apply(ctx) {
             sendJson(response, 400, { code: 'bad-tags', message: 'a tag request object is required' });
             return;
           }
-          const tags = await applyTags(body);
-          sendJson(response, 200, { sessionId: body.sessionId, tags });
+          const sessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : body.sessionId;
+          const tags = await applyTags({ ...body, sessionId });
+          sendJson(response, 200, { sessionId, tags });
         } catch (error) {
           const status = typeof error?.statusCode === 'number' ? error.statusCode : 500;
           sendJson(response, status, { code: 'tags-failed', message: error instanceof Error ? error.message : String(error) });
