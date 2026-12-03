@@ -70,6 +70,7 @@ test('runKind separates the own turn from subagents', () => {
 test('rowState applies the shared priority', () => {
   const base = { status: undefined, session: { running: false }, agents: null };
   assert.equal(rowState(base), 'idle');
+  assert.equal(rowState({ ...base, status: { pendingInteraction: null } }), 'idle');
   assert.equal(rowState({ ...base, status: { completionUnread: true } }), 'unread');
   assert.equal(rowState({ ...base, session: { running: true }, status: { completionUnread: true } }), 'running');
   assert.equal(rowState({ ...base, agents: { total: 1, running: 1 }, status: { completionUnread: true } }), 'running');

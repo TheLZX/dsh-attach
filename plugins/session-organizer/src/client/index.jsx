@@ -10,7 +10,7 @@
  * and tags live in `~/.dsh/session-organizer/state.json`.
  */
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { GROUP_OPTIONS, VIEW_OPTIONS, emptyState, tagKey, viewOf } from '../shared/document.js';
+import { TIMELINE_GROUP, VIEW_OPTIONS, emptyState, tagKey, viewOf } from '../shared/document.js';
 import { isSubagentSession } from '../shared/session.js';
 import { archiveSessionWithConfirmation } from './session-actions.js';
 import { store } from './store.js';
@@ -461,6 +461,14 @@ function Section({ section, t, collapsed, onToggle, isStatic = false, virtual = 
 }
 
 /**
+ * @typedef {object} WorkspaceItem
+ * @property {string} workspaceId
+ * @property {string} title
+ * @property {string} path
+ * @property {string[]} sessionIds
+ */
+
+/**
  * @typedef {object} SessionsPanelProps
  * @property {(key: string, params?: object) => string} t
  * @property {(selector: (state: { ids: string[], byId: Record<string, object> }) => any) => any} useSessions
@@ -850,7 +858,7 @@ function SessionsPanel({
                         <div className="so-summaryCard">
                           <span>{t('panel.earlierSummary', { count: column.rest })}</span>
                           <button type="button" className="so-mini"
-                            onClick={() => { updatePrefs({ view: 'list', groupBy: GROUP_OPTIONS[0].value }); }}>
+                            onClick={() => { updatePrefs({ view: 'list', groupBy: TIMELINE_GROUP }); }}>
                             {t('panel.openTimeline')}
                           </button>
                         </div>

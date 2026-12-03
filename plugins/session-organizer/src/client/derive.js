@@ -66,7 +66,8 @@ export function rowRunning(row) {
  * @returns {'needs'|'running'|'unread'|'idle'}
  */
 export function rowState(row) {
-  if (row.status?.pendingInteraction !== undefined) return 'needs';
+  // DSH may omit the field or set it to null when nothing is pending.
+  if (row.status?.pendingInteraction != null) return 'needs';
   if (rowRunning(row)) return 'running';
   if (row.status?.completionUnread === true) return 'unread';
   return 'idle';

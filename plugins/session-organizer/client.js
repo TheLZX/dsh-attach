@@ -37,8 +37,9 @@ function tagKey(value) {
 }
 var MAX_TAG_LENGTH = 32;
 var MAX_TAGS_PER_SESSION = 12;
+var TIMELINE_GROUP = "day";
 var GROUP_OPTIONS = Object.freeze([
-  Object.freeze({ value: "day", labelKey: "panel.group.day" }),
+  Object.freeze({ value: TIMELINE_GROUP, labelKey: "panel.group.day" }),
   Object.freeze({ value: "tag", labelKey: "panel.group.tag" }),
   Object.freeze({ value: "workspace", labelKey: "panel.group.workspace" }),
   Object.freeze({ value: "none", labelKey: "panel.group.none" })
@@ -95,7 +96,7 @@ function setSessionTags(tags, sessionId, list) {
 }
 function normalizePrefs(value, resetCollapsed = false) {
   const prefs = isObject(value) ? value : {};
-  const groupBy = typeof prefs.groupBy === "string" && GROUP_BY.includes(prefs.groupBy) ? prefs.groupBy : "day";
+  const groupBy = typeof prefs.groupBy === "string" && GROUP_BY.includes(prefs.groupBy) ? prefs.groupBy : TIMELINE_GROUP;
   const collapsed = resetCollapsed ? [...DEFAULT_COLLAPSED] : Array.isArray(prefs.collapsed) ? prefs.collapsed.filter((key) => typeof key === "string" && key !== "").slice(0, 100) : [...DEFAULT_COLLAPSED];
   const view = viewOf(prefs);
   return { archived: prefs.archived === true, groupBy, collapsed, view };
@@ -355,7 +356,7 @@ function rowRunning(row) {
   return runKind(row) !== null;
 }
 function rowState(row) {
-  if (row.status?.pendingInteraction !== void 0) return "needs";
+  if (row.status?.pendingInteraction != null) return "needs";
   if (rowRunning(row)) return "running";
   if (row.status?.completionUnread === true) return "unread";
   return "idle";
@@ -1438,7 +1439,7 @@ function SessionsPanel({
               type: "button",
               className: "so-mini",
               onClick: () => {
-                updatePrefs({ view: "list", groupBy: GROUP_OPTIONS[0].value });
+                updatePrefs({ view: "list", groupBy: TIMELINE_GROUP });
               },
               children: t("panel.openTimeline")
             }

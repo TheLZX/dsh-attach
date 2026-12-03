@@ -16,6 +16,7 @@ import {
   planTagOperation,
   setSessionTags,
   tagKey,
+  TIMELINE_GROUP,
   VIEW_OPTIONS,
   viewOf,
 } from '../src/shared/document.js';
@@ -127,6 +128,8 @@ test('the view registry is the single source for switcher entries', () => {
   assert.deepEqual(GROUP_BY, GROUP_OPTIONS.map(option => option.value));
   assert.deepEqual(VIEW_OPTIONS.map(option => option.kind), ['board', 'list', 'list', 'list', 'list']);
   assert.deepEqual(VIEW_OPTIONS.slice(1).map(option => option.groupBy), GROUP_BY);
+  assert.equal(GROUP_OPTIONS[0].value, TIMELINE_GROUP);
+  assert.equal(normalizePrefs({}).groupBy, TIMELINE_GROUP);
   assert.equal(viewOf({ view: 'list' }), 'list');
   assert.equal(viewOf({ view: 'bogus' }), 'board');
   assert.equal(viewOf(undefined), 'board');

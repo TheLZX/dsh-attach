@@ -46,8 +46,8 @@ test('serves the cache until it expires', async () => {
 
 test('a fork with a parent link is not counted as a subagent', async () => {
   const source = controller([
-    { sessionId: 'root', origin: 'main' },
-    { sessionId: 'fork', origin: 'main', parentSessionId: 'root' },
+    { sessionId: 'root' },
+    { sessionId: 'fork', parentSessionId: 'root' },
     { sessionId: 'sub', origin: 'subagent', parentSessionId: 'fork', running: true },
   ]);
   const agents = createSubagentCounts({ getController: () => source, now: () => 0 });

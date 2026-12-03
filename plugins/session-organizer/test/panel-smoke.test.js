@@ -136,7 +136,6 @@ function fixture({ agents = {}, tags = {}, archived = [], pinned = [], extraOld 
     displayTitle: 'A named session',
     cwd: '/work/alpha',
     updatedAt: NOW,
-    origin: 'main',
     blank: false,
     retainedBy: { mainView: 1 },
   };

@@ -95,7 +95,7 @@ test('preference writes are debounced and last-write-wins', async () => {
 test('changeTags publishes the Host tags and posts the operation', async () => {
   const fetchImpl = fakeFetch({
     [STATE_URL]: () => json(stateOf({}, { 'session-1': ['old'] }).body),
-    [TAGS_URL]: () => json({ supported: true, tags: ['old', 'new'] }),
+    [TAGS_URL]: () => json({ sessionId: 'session-1', tags: ['old', 'new'], dropped: 0 }),
   });
   const store = createOrganizerStore({ fetchImpl, debounceMs: 0 });
   await store.load();
@@ -111,7 +111,7 @@ test('changeTags publishes the Host tags and posts the operation', async () => {
 test('changeTags surfaces the Host dropped count', async () => {
   const fetchImpl = fakeFetch({
     [STATE_URL]: () => json(stateOf({}, {}).body),
-    [TAGS_URL]: () => json({ supported: true, tags: ['a'], dropped: 1 }),
+    [TAGS_URL]: () => json({ sessionId: 'session-1', tags: ['a'], dropped: 1 }),
   });
   const store = createOrganizerStore({ fetchImpl, debounceMs: 0 });
   await store.load();

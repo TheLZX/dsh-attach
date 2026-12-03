@@ -23,9 +23,12 @@ export const MAX_TAG_LENGTH = 32;
 /** Distinct tags kept per Session. */
 export const MAX_TAGS_PER_SESSION = 12;
 
+/** The grouping the Timeline entry opens. */
+export const TIMELINE_GROUP = 'day';
+
 /** Supported list-view groupings, in switcher order. */
 export const GROUP_OPTIONS = Object.freeze([
-  Object.freeze({ value: 'day', labelKey: 'panel.group.day' }),
+  Object.freeze({ value: TIMELINE_GROUP, labelKey: 'panel.group.day' }),
   Object.freeze({ value: 'tag', labelKey: 'panel.group.tag' }),
   Object.freeze({ value: 'workspace', labelKey: 'panel.group.workspace' }),
   Object.freeze({ value: 'none', labelKey: 'panel.group.none' }),
@@ -149,7 +152,7 @@ export function setSessionTags(tags, sessionId, list) {
  */
 export function normalizePrefs(value, resetCollapsed = false) {
   const prefs = isObject(value) ? value : {};
-  const groupBy = typeof prefs.groupBy === 'string' && GROUP_BY.includes(prefs.groupBy) ? prefs.groupBy : 'day';
+  const groupBy = typeof prefs.groupBy === 'string' && GROUP_BY.includes(prefs.groupBy) ? prefs.groupBy : TIMELINE_GROUP;
   const collapsed = resetCollapsed
     ? [...DEFAULT_COLLAPSED]
     : Array.isArray(prefs.collapsed)
