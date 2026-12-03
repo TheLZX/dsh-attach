@@ -61,6 +61,25 @@ export function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs 
   let prefsSaving = false;
   let prefsAgain = false;
 
+  /** @param {Response} response @returns {Promise<never>} */
+  async function fail(response) {
+    let message = `HTTP ${response.status}`;
+    try {
+      const body = await response.json();
+      if (typeof body?.message === 'string' && body.message !== '') message = body.message;
+    } catch {
+      // keep the status-based message
+    }
+    throw new Error(message);
+  }
+
+  /** Read /state once; load and refreshTags share the same response shape. */
+  async function readStateBody() {
+    const response = await fetchImpl(STATE_PATH, { cache: 'no-store' });
+    if (!response.ok) await fail(response);
+    return response.json();
+  }
+
   /** @param {object} patch */
   function update(patch) {
     snapshot = { ...snapshot, ...patch };
@@ -81,7 +100,7 @@ export function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs 
         body: JSON.stringify({ prefs }),
         cache: 'no-store',
       });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (!response.ok) await fail(response);
       update({ error: null });
     } catch (error) {
       update({ error: error instanceof Error ? error.message : String(error) });
@@ -108,9 +127,7 @@ export function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs 
   async function load() {
     update({ status: 'loading' });
     try {
-      const response = await fetchImpl(STATE_PATH, { cache: 'no-store' });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const body = await response.json();
+      const body = await readStateBody();
       const raw = isObject(body) && isObject(body.state) ? body.state : null;
       const state = normalizeState(raw);
       update({ status: 'ready', state, writable: true, loadError: null, error: null });
@@ -123,9 +140,7 @@ export function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs 
   /** Refresh tags only, so caller-assigned tags appear when the window regains focus. */
   async function refreshTags() {
     try {
-      const response = await fetchImpl(STATE_PATH, { cache: 'no-store' });
-      if (!response.ok) return;
-      const body = await response.json();
+      const body = await readStateBody();
       const incoming = normalizeState(isObject(body) ? body.state : null);
       if (snapshot.state === null) return;
       update({ state: { ...snapshot.state, tags: incoming.tags } });
@@ -150,9 +165,10 @@ export function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs 
       body: JSON.stringify({ sessionId, ...operation }),
       cache: 'no-store',
     });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    if (!response.ok) await fail(response);
     const body = await response.json();
     const tags = Array.isArray(body?.tags) ? body.tags : [];
+    const dropped = Number.isFinite(body?.dropped) ? Math.max(0, Math.trunc(body.dropped)) : 0;
     const current = snapshot.state;
     if (current !== null) {
       const nextTags = { ...current.tags };
@@ -160,7 +176,7 @@ export function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs 
       else nextTags[sessionId] = tags;
       update({ state: { ...current, tags: nextTags } });
     }
-    return tags;
+    return { tags, dropped };
   }
 
   /** Read root-session subagent counts; an unavailable route keeps the last map. */

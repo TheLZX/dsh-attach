@@ -100,12 +100,35 @@ test('changeTags publishes the Host tags and posts the operation', async () => {
   const store = createOrganizerStore({ fetchImpl, debounceMs: 0 });
   await store.load();
 
-  const tags = await store.changeTags('session-1', { add: ['new'] });
-  assert.deepEqual(tags, ['old', 'new']);
+  const result = await store.changeTags('session-1', { add: ['new'] });
+  assert.deepEqual(result, { tags: ['old', 'new'], dropped: 0 });
   assert.deepEqual(store.getSnapshot().state.tags, { 'session-1': ['old', 'new'] });
 
   const post = fetchImpl.calls.find(call => call.url === TAGS_URL);
   assert.deepEqual(JSON.parse(post.options.body), { sessionId: 'session-1', add: ['new'] });
+});
+
+test('changeTags surfaces the Host dropped count', async () => {
+  const fetchImpl = fakeFetch({
+    [STATE_URL]: () => json(stateOf({}, {}).body),
+    [TAGS_URL]: () => json({ supported: true, tags: ['a'], dropped: 1 }),
+  });
+  const store = createOrganizerStore({ fetchImpl, debounceMs: 0 });
+  await store.load();
+
+  const result = await store.changeTags('session-1', { add: ['b'] });
+  assert.deepEqual(result, { tags: ['a'], dropped: 1 });
+});
+
+test('changeTags surfaces the Host error message', async () => {
+  const fetchImpl = fakeFetch({
+    [STATE_URL]: () => json(stateOf({}, {}).body),
+    [TAGS_URL]: () => json({ message: 'sessionId is required' }, 400),
+  });
+  const store = createOrganizerStore({ fetchImpl, debounceMs: 0 });
+  await store.load();
+
+  await assert.rejects(store.changeTags('session-1', { add: ['x'] }), /sessionId is required/);
 });
 
 test('refreshTags replaces tags without clobbering a local preference edit', async () => {

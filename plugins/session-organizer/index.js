@@ -20,15 +20,12 @@ import { dirname, join } from 'node:path';
 import { createSubagentCounts } from './src/host/agents.js';
 import { AGENTS_PATH, PREFS_PATH, STATE_PATH, TAGS_PATH } from './src/shared/routes.js';
 import {
-  MAX_TAGS_PER_SESSION,
   emptyState,
   isLegacyState,
   isObject,
-  mergeTags,
   normalizePrefs,
   normalizeState,
-  normalizeTag,
-  tagKey,
+  planTagOperation,
 } from './src/shared/document.js';
 
 /** Stable Cordis plugin name. */
@@ -122,29 +119,7 @@ function applyTags(request) {
   return enqueue(async () => {
     const state = await readState();
     const existing = state.tags[sessionId] ?? [];
-    const next = Array.isArray(request.set)
-      ? mergeTags([], request.set, [])
-      : mergeTags(existing, request.add, request.remove);
-
-    const removed = new Set((Array.isArray(request.remove) ? request.remove : [])
-      .map(tag => tagKey(normalizeTag(tag)))
-      .filter(Boolean));
-    const base = Array.isArray(request.set)
-      ? []
-      : existing.filter(tag => !removed.has(tagKey(tag)));
-    const baseKeys = new Set(base.map(tag => tagKey(tag)));
-    const additions = new Set();
-    for (const raw of Array.isArray(request.set)
-      ? request.set
-      : (Array.isArray(request.add) ? request.add : [])) {
-      const key = tagKey(normalizeTag(raw));
-      if (key !== '' && !baseKeys.has(key)) additions.add(key);
-    }
-    const intended = base.length + additions.size;
-    const dropped = next.length >= MAX_TAGS_PER_SESSION
-      ? Math.max(0, intended - next.length)
-      : 0;
-
+    const { tags: next, dropped } = planTagOperation(existing, request);
     const tags = { ...state.tags };
     if (next.length === 0) delete tags[sessionId];
     else tags[sessionId] = next;

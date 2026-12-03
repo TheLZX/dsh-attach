@@ -82,6 +82,7 @@ const en = {
   'panel.archived': 'Archived',
   'panel.unread': 'Unread',
   'panel.agentsRunning': 'Subagents running',
+  'panel.tagLimit': 'Tag limit reached; {count} tag(s) were not added.',
   'panel.agentsTitle': '{running} of {total} subagents running',
   'panel.archiveRunning': 'This session still has running work ({detail}). Stop it and archive?',
   'panel.runningWork': 'running work',
@@ -142,6 +143,7 @@ const zh = {
   'panel.archived': '已归档',
   'panel.unread': '未读',
   'panel.agentsRunning': '子代理运行中',
+  'panel.tagLimit': '标签已达上限，{count} 个未添加。',
   'panel.agentsTitle': '{running}/{total} 个子代理在运行',
   'panel.archiveRunning': '该会话仍有运行中的工作（{detail}）。停止并归档吗？',
   'panel.runningWork': '运行中的工作',
@@ -483,6 +485,7 @@ function SessionsPanel({
   const [activeResultId, setActiveResultId] = useState(null);
   const [now, setNow] = useState(() => Date.now());
   const [actionError, setActionError] = useState(null);
+  const [tagNotice, setTagNotice] = useState(null);
   const bodyRef = useRef(null);
 
   useEffect(() => {
@@ -595,8 +598,10 @@ function SessionsPanel({
 
   const mutateTags = async (sessionId, operation) => {
     setActionError(null);
+    setTagNotice(null);
     try {
-      await store.changeTags(sessionId, operation);
+      const result = await store.changeTags(sessionId, operation);
+      if (result.dropped > 0) setTagNotice(t('panel.tagLimit', { count: result.dropped }));
     } catch (error) {
       setActionError(errorText(error));
     }
@@ -799,6 +804,7 @@ function SessionsPanel({
             <button type="button" className="so-mini" onClick={() => { void store.flushPrefs(); }}>{t('panel.retry')}</button>
           </p>
         )}
+        {tagNotice !== null && <p className="so-notice muted">{tagNotice}</p>}
         {actionError !== null && <p className="so-notice">{t('panel.actionFailed', { message: actionError })}</p>}
       </header>
       {view === 'board' && !searching ? (

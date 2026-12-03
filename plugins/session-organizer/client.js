@@ -63,14 +63,14 @@ function normalizeTag(value) {
   return String(value ?? "").trim().replace(/^#+/, "").replace(/\s+/g, "-").slice(0, MAX_TAG_LENGTH);
 }
 function mergeTags(existing, add, remove) {
-  const removed = new Set((Array.isArray(remove) ? remove : []).map((tag) => normalizeTag(tag).toLowerCase()).filter((tag) => tag !== ""));
-  const next = (Array.isArray(existing) ? existing : []).filter((tag) => !removed.has(tag.toLowerCase()));
+  const removed = new Set((Array.isArray(remove) ? remove : []).map((tag) => tagKey(normalizeTag(tag))).filter((tag) => tag !== ""));
+  const next = (Array.isArray(existing) ? existing : []).filter((tag) => !removed.has(tagKey(tag)));
   for (const raw of Array.isArray(add) ? add : []) {
     const tag = normalizeTag(raw);
     if (tag === "") continue;
-    if (next.some((existingTag) => existingTag.toLowerCase() === tag.toLowerCase())) continue;
-    next.push(tag);
+    if (next.some((existingTag) => tagKey(existingTag) === tagKey(tag))) continue;
     if (next.length >= MAX_TAGS_PER_SESSION) break;
+    next.push(tag);
   }
   return next;
 }
@@ -107,7 +107,7 @@ function emptyState() {
 
 // src/shared/session.js
 function isSubagentSession(session) {
-  return session !== null && typeof session === "object" && (session.origin === "subagent" || session.parentId !== void 0 || session.parentSessionId !== void 0);
+  return session !== null && typeof session === "object" && session.origin === "subagent";
 }
 function workspaceIdOf(workspace) {
   return workspace?.workspaceId ?? workspace?.id;
@@ -165,6 +165,20 @@ function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs = SAVE_
   let prefsTimer = null;
   let prefsSaving = false;
   let prefsAgain = false;
+  async function fail(response) {
+    let message = `HTTP ${response.status}`;
+    try {
+      const body = await response.json();
+      if (typeof body?.message === "string" && body.message !== "") message = body.message;
+    } catch {
+    }
+    throw new Error(message);
+  }
+  async function readStateBody() {
+    const response = await fetchImpl(STATE_PATH, { cache: "no-store" });
+    if (!response.ok) await fail(response);
+    return response.json();
+  }
   function update(patch) {
     snapshot = { ...snapshot, ...patch };
     for (const listener of [...listeners]) listener();
@@ -185,7 +199,7 @@ function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs = SAVE_
         body: JSON.stringify({ prefs }),
         cache: "no-store"
       });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (!response.ok) await fail(response);
       update({ error: null });
     } catch (error) {
       update({ error: error instanceof Error ? error.message : String(error) });
@@ -211,9 +225,7 @@ function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs = SAVE_
   async function load() {
     update({ status: "loading" });
     try {
-      const response = await fetchImpl(STATE_PATH, { cache: "no-store" });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const body = await response.json();
+      const body = await readStateBody();
       const raw = isObject(body) && isObject(body.state) ? body.state : null;
       const state = normalizeState(raw);
       update({ status: "ready", state, writable: true, loadError: null, error: null });
@@ -224,9 +236,7 @@ function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs = SAVE_
   }
   async function refreshTags() {
     try {
-      const response = await fetchImpl(STATE_PATH, { cache: "no-store" });
-      if (!response.ok) return;
-      const body = await response.json();
+      const body = await readStateBody();
       const incoming = normalizeState(isObject(body) ? body.state : null);
       if (snapshot.state === null) return;
       update({ state: { ...snapshot.state, tags: incoming.tags } });
@@ -243,9 +253,10 @@ function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs = SAVE_
       body: JSON.stringify({ sessionId, ...operation }),
       cache: "no-store"
     });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    if (!response.ok) await fail(response);
     const body = await response.json();
     const tags = Array.isArray(body?.tags) ? body.tags : [];
+    const dropped = Number.isFinite(body?.dropped) ? Math.max(0, Math.trunc(body.dropped)) : 0;
     const current = snapshot.state;
     if (current !== null) {
       const nextTags = { ...current.tags };
@@ -253,7 +264,7 @@ function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs = SAVE_
       else nextTags[sessionId] = tags;
       update({ state: { ...current, tags: nextTags } });
     }
-    return tags;
+    return { tags, dropped };
   }
   async function refreshAgents() {
     try {
@@ -568,6 +579,7 @@ var en = {
   "panel.archived": "Archived",
   "panel.unread": "Unread",
   "panel.agentsRunning": "Subagents running",
+  "panel.tagLimit": "Tag limit reached; {count} tag(s) were not added.",
   "panel.agentsTitle": "{running} of {total} subagents running",
   "panel.archiveRunning": "This session still has running work ({detail}). Stop it and archive?",
   "panel.runningWork": "running work",
@@ -627,6 +639,7 @@ var zh = {
   "panel.archived": "\u5DF2\u5F52\u6863",
   "panel.unread": "\u672A\u8BFB",
   "panel.agentsRunning": "\u5B50\u4EE3\u7406\u8FD0\u884C\u4E2D",
+  "panel.tagLimit": "\u6807\u7B7E\u5DF2\u8FBE\u4E0A\u9650\uFF0C{count} \u4E2A\u672A\u6DFB\u52A0\u3002",
   "panel.agentsTitle": "{running}/{total} \u4E2A\u5B50\u4EE3\u7406\u5728\u8FD0\u884C",
   "panel.archiveRunning": "\u8BE5\u4F1A\u8BDD\u4ECD\u6709\u8FD0\u884C\u4E2D\u7684\u5DE5\u4F5C\uFF08{detail}\uFF09\u3002\u505C\u6B62\u5E76\u5F52\u6863\u5417\uFF1F",
   "panel.runningWork": "\u8FD0\u884C\u4E2D\u7684\u5DE5\u4F5C",
@@ -1034,6 +1047,7 @@ function SessionsPanel({
   const [activeResultId, setActiveResultId] = (0, import_react.useState)(null);
   const [now, setNow] = (0, import_react.useState)(() => Date.now());
   const [actionError, setActionError] = (0, import_react.useState)(null);
+  const [tagNotice, setTagNotice] = (0, import_react.useState)(null);
   const bodyRef = (0, import_react.useRef)(null);
   (0, import_react.useEffect)(() => {
     if (store.getSnapshot().status === "idle") void store.load();
@@ -1145,8 +1159,10 @@ function SessionsPanel({
   };
   const mutateTags = async (sessionId, operation) => {
     setActionError(null);
+    setTagNotice(null);
     try {
-      await store.changeTags(sessionId, operation);
+      const result = await store.changeTags(sessionId, operation);
+      if (result.dropped > 0) setTagNotice(t("panel.tagLimit", { count: result.dropped }));
     } catch (error) {
       setActionError(errorText(error));
     }
@@ -1358,6 +1374,7 @@ function SessionsPanel({
           void store.flushPrefs();
         }, children: t("panel.retry") })
       ] }),
+      tagNotice !== null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "so-notice muted", children: tagNotice }),
       actionError !== null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "so-notice", children: t("panel.actionFailed", { message: actionError }) })
     ] }),
     view === "board" && !searching ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "so-board", children: showEmpty ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "so-empty", children: emptyMessage }) : boardColumns.map((column) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "so-column", children: [

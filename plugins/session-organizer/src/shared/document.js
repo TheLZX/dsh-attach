@@ -83,17 +83,46 @@ export function normalizeTag(value) {
  */
 export function mergeTags(existing, add, remove) {
   const removed = new Set((Array.isArray(remove) ? remove : [])
-    .map(tag => normalizeTag(tag).toLowerCase())
+    .map(tag => tagKey(normalizeTag(tag)))
     .filter(tag => tag !== ''));
-  const next = (Array.isArray(existing) ? existing : []).filter(tag => !removed.has(tag.toLowerCase()));
+  const next = (Array.isArray(existing) ? existing : []).filter(tag => !removed.has(tagKey(tag)));
   for (const raw of Array.isArray(add) ? add : []) {
     const tag = normalizeTag(raw);
     if (tag === '') continue;
-    if (next.some(existingTag => existingTag.toLowerCase() === tag.toLowerCase())) continue;
-    next.push(tag);
+    if (next.some(existingTag => tagKey(existingTag) === tagKey(tag))) continue;
     if (next.length >= MAX_TAGS_PER_SESSION) break;
+    next.push(tag);
   }
   return next;
+}
+
+/**
+ * Plan one tag operation over an existing list. The result is authoritative
+ * for the request: `dropped` counts additions refused by the per-Session cap.
+ * @param {readonly string[]} existing
+ * @param {{ add?: readonly unknown[], remove?: readonly unknown[], set?: readonly unknown[] }} operation
+ * @returns {{ tags: string[], dropped: number }}
+ */
+export function planTagOperation(existing, operation = {}) {
+  const current = Array.isArray(existing) ? existing : [];
+  const setMode = Array.isArray(operation.set);
+  const tags = setMode
+    ? mergeTags([], operation.set, [])
+    : mergeTags(current, operation.add, operation.remove);
+
+  const removed = new Set((Array.isArray(operation.remove) ? operation.remove : [])
+    .map(tag => tagKey(normalizeTag(tag)))
+    .filter(key => key !== ''));
+  const base = setMode ? [] : current.filter(tag => !removed.has(tagKey(tag)));
+  const baseKeys = new Set(base.map(tag => tagKey(tag)));
+  const additions = new Set();
+  for (const raw of setMode ? operation.set : (Array.isArray(operation.add) ? operation.add : [])) {
+    const key = tagKey(normalizeTag(raw));
+    if (key !== '' && !baseKeys.has(key)) additions.add(key);
+  }
+  const intended = base.length + additions.size;
+  const dropped = tags.length >= MAX_TAGS_PER_SESSION ? Math.max(0, intended - tags.length) : 0;
+  return { tags, dropped };
 }
 
 /**

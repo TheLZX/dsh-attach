@@ -18,7 +18,8 @@ from tags and attributes; the version-1 `groups`/`assignments` fields are
 dropped on migration. A workspace is an attribute of a session, not a
 container the plugin creates, renames or joins.
 
-Subagent sessions are not listed. Their running counts are attributed to
+Subagent sessions are not listed. A fork may keep a parent id while remaining
+an ordinary Session; only `origin === 'subagent'` marks a subagent. Their running counts are attributed to
 their root session (see `/agents`), so a root whose own turn ended but whose
 subagents still run appears as **Active**.
 
@@ -46,6 +47,8 @@ definition the Host and the Client share:
 - A tag is trimmed, loses leading `#`, has whitespace runs replaced by `-`,
   and is capped at 32 characters.
 - A session keeps at most 12 tags; adding is case-insensitive deduplicated.
+  `planTagOperation(existing, { add, remove, set })` is the only place that
+  computes the next list and how many additions the cap dropped.
 - `groupBy` is one of `day`, `tag`, `workspace`, `none`; `view` is `board`
   or `list`; `archived` is a boolean; `collapsed` is a bounded list of
   section keys.
@@ -113,7 +116,8 @@ The panel polls it every 15 seconds and on window focus. A cache miss that
 cannot read the controller or the list is a 503, so the panel keeps the counts
 already on screen; a cache hit may still return the last successful counts.
 
-`dropped` counts additions refused by the 12-tag cap. The Store treats
+`dropped` counts additions refused by the 12-tag cap; the panel shows a limit
+notice when it is non-zero. The Store treats
 `/tags`' response as authoritative for that session and
 `/state` refreshes as tag-only, so a refresh cannot overwrite a preference
 edit in flight.

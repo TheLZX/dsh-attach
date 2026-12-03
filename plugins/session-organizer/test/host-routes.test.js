@@ -144,6 +144,24 @@ test('a 13th tag is dropped and reported', async (t) => {
   assert.equal(result.body.dropped, 1);
 });
 
+test('adding to an already full Session keeps 12 and reports the drop', async (t) => {
+  useHome(t);
+  const { routes } = harness();
+  const full = Array.from({ length: 12 }, (_, index) => `tag-${index}`);
+  const first = await call(routes, TAGS_PATH, 'POST', { sessionId: 'session-1', add: full });
+  assert.equal(first.body.tags.length, 12);
+  assert.equal(first.body.dropped, 0);
+
+  const extra = await call(routes, TAGS_PATH, 'POST', { sessionId: 'session-1', add: ['overflow'] });
+  assert.equal(extra.body.tags.length, 12);
+  assert.equal(extra.body.tags.includes('overflow'), false);
+  assert.equal(extra.body.dropped, 1);
+
+  const after = await call(routes, STATE_PATH, 'GET');
+  assert.equal(after.body.state.tags['session-1'].length, 12);
+  assert.equal(after.body.state.tags['session-1'].includes('overflow'), false);
+});
+
 test('a corrupt state file is backed up before starting empty', async (t) => {
   const home = useHome(t);
   writeFileSync(join(home, 'session-organizer', 'state.json'), '{not json');

@@ -7,7 +7,7 @@ const ITEMS = [
   { sessionId: 'root', running: false },
   { sessionId: 'sub-1', origin: 'subagent', parentSessionId: 'root', running: true },
   { sessionId: 'sub-2', origin: 'subagent', parentSessionId: 'sub-1', running: true },
-  { sessionId: 'sub-3', parentSessionId: 'sub-1', running: true },
+  { sessionId: 'sub-3', origin: 'subagent', parentSessionId: 'sub-1', running: true },
   { sessionId: 'orphan', origin: 'subagent', parentSessionId: 'ghost', running: true },
   { sessionId: 'root-2', running: true },
 ];
@@ -42,6 +42,18 @@ test('serves the cache until it expires', async () => {
   current = 1_001;
   await agents.counts();
   assert.equal(source.calls, 2);
+});
+
+test('a fork with a parent link is not counted as a subagent', async () => {
+  const source = controller([
+    { sessionId: 'root', origin: 'main' },
+    { sessionId: 'fork', origin: 'main', parentSessionId: 'root' },
+    { sessionId: 'sub', origin: 'subagent', parentSessionId: 'fork', running: true },
+  ]);
+  const agents = createSubagentCounts({ getController: () => source, now: () => 0 });
+  assert.deepEqual(await agents.counts(), {
+    counts: { fork: { total: 1, running: 1 } },
+  });
 });
 
 test('a missing controller is a 503', async () => {

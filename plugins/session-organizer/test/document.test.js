@@ -13,6 +13,7 @@ import {
   normalizePrefs,
   normalizeState,
   normalizeTag,
+  planTagOperation,
   tagKey,
   VIEW_OPTIONS,
   viewOf,
@@ -128,4 +129,19 @@ test('the view registry is the single source for switcher entries', () => {
   assert.equal(viewOf({ view: 'list' }), 'list');
   assert.equal(viewOf({ view: 'bogus' }), 'board');
   assert.equal(viewOf(undefined), 'board');
+});
+
+test('the cap holds when a full Session gains another tag', () => {
+  const full = Array.from({ length: MAX_TAGS_PER_SESSION }, (_, index) => `tag-${index}`);
+  assert.equal(mergeTags(full, ['overflow'], []).length, MAX_TAGS_PER_SESSION);
+  assert.deepEqual(planTagOperation(full, { add: ['overflow'] }), { tags: full, dropped: 1 });
+});
+
+test('planTagOperation reports drops for set and keeps duplicates quiet', () => {
+  const many = Array.from({ length: MAX_TAGS_PER_SESSION + 1 }, (_, index) => `tag-${index}`);
+  assert.equal(planTagOperation([], { add: many }).tags.length, MAX_TAGS_PER_SESSION);
+  assert.equal(planTagOperation([], { add: many }).dropped, 1);
+  assert.deepEqual(planTagOperation(['A'], { add: ['a'] }), { tags: ['A'], dropped: 0 });
+  assert.deepEqual(planTagOperation(['a', 'b'], { remove: ['a'], add: ['c'] }), { tags: ['b', 'c'], dropped: 0 });
+  assert.deepEqual(planTagOperation(['a'], { set: ['b', 'c'] }), { tags: ['b', 'c'], dropped: 0 });
 });
