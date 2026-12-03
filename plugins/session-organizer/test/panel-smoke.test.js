@@ -111,8 +111,9 @@ function renderPanel(snapshot, { list, statuses, workspaces }) {
 }
 
 const NOW = Date.now();
+const DAY = 86_400_000;
 
-function fixture({ agents = {}, tags = {}, archived = [], pinned = [] } = {}) {
+function fixture({ agents = {}, tags = {}, archived = [], pinned = [], extraOld = false } = {}) {
   const summary = {
     id: 'session-1',
     title: 'A named session',
@@ -123,9 +124,18 @@ function fixture({ agents = {}, tags = {}, archived = [], pinned = [] } = {}) {
     blank: false,
     retainedBy: { mainView: 1 },
   };
+  const ids = ['session-1'];
+  const byId = { 'session-1': summary };
+  const statuses = new Map([['session-1', { running: false, completionUnread: false }]]);
+  if (extraOld) {
+    const old = { ...summary, id: 'session-2', title: 'An older session', updatedAt: NOW - 10 * DAY };
+    ids.push('session-2');
+    byId['session-2'] = old;
+    statuses.set('session-2', { running: false, completionUnread: false });
+  }
   return {
-    list: { ids: ['session-1'], byId: { 'session-1': summary } },
-    statuses: new Map([['session-1', { running: false, completionUnread: false }]]),
+    list: { ids, byId },
+    statuses,
     workspaces: { archivedSessionIds: archived, pinnedSessionIds: pinned, items: [] },
     agents,
     tags,
@@ -164,10 +174,13 @@ test('a read-only document disables tag editing and preference controls', () => 
       updatedAt: 1,
     },
   });
-  const { disabled } = renderPanel(snapshot, data);
-  assert.ok(disabled.some(node => node.props?.['aria-label'] === 'panel.readOnly'));
-  assert.ok(disabled.some(node => node.props?.type === 'checkbox'));
-  assert.ok(disabled.some(node => node.props?.type === 'button' && node.props?.disabled === true));
+  const list = renderPanel(snapshot, data);
+  assert.ok(list.disabled.some(node => node.props?.['aria-label'] === 'panel.readOnly'));
+  assert.ok(list.disabled.some(node => node.props?.type === 'checkbox'));
+  assert.ok(list.disabled.some(node => node.props?.['aria-expanded'] !== undefined));
+
+  const board = renderPanel(ready({ writable: false }), fixture({ extraOld: true }));
+  assert.ok(board.disabled.some(node => node.props?.children === 'panel.openTimeline'));
 });
 
 test('the list view renders a tagged, agent-running row', () => {
