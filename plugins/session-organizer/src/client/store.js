@@ -194,7 +194,8 @@ export function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs 
       });
       if (!response.ok) await fail(response);
       const body = await response.json();
-      const tags = Array.isArray(body?.tags) ? body.tags : [];
+      if (!Array.isArray(body?.tags)) throw new Error('the Host returned no tags');
+      const tags = body.tags;
       const dropped = Number.isFinite(body?.dropped) ? Math.max(0, Math.trunc(body.dropped)) : 0;
       const current = snapshot.state;
       if (current !== null) {

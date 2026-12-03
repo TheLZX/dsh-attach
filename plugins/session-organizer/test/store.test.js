@@ -131,6 +131,18 @@ test('changeTags surfaces the Host error message', async () => {
   await assert.rejects(store.changeTags('session-1', { add: ['x'] }), /sessionId is required/);
 });
 
+test('a tags response without tags keeps the previous list', async () => {
+  const fetchImpl = fakeFetch({
+    [STATE_URL]: () => json(stateOf({}, { 'session-1': ['keep'] }).body),
+    [TAGS_URL]: () => json({}),
+  });
+  const store = createOrganizerStore({ fetchImpl, debounceMs: 0 });
+  await store.load();
+
+  await assert.rejects(store.changeTags('session-1', { add: ['x'] }), /no tags/);
+  assert.deepEqual(store.getSnapshot().state.tags, { 'session-1': ['keep'] });
+});
+
 test('refreshTags replaces tags without clobbering a local preference edit', async () => {
   let calls = 0;
   const fetchImpl = fakeFetch({
