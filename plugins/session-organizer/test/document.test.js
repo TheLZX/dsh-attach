@@ -11,6 +11,7 @@ import {
   normalizePrefs,
   normalizeState,
   normalizeTag,
+  tagKey,
 } from '../src/shared/document.js';
 
 test('normalizeTag trims, strips hashes, joins whitespace and bounds length', () => {
@@ -108,4 +109,10 @@ test('emptyState returns independent documents', () => {
   const second = emptyState();
   assert.deepEqual(second.prefs.collapsed, [...DEFAULT_COLLAPSED]);
   assert.deepEqual(second.tags, {});
+});
+
+test('tagKey lowercases without normalizing', () => {
+  assert.equal(tagKey('Review'), 'review');
+  assert.equal(tagKey('#A B'), '#a b');
+  assert.equal(tagKey(undefined), '');
 });

@@ -7,6 +7,9 @@
  * pin the partitioning so a view change cannot silently move a Session.
  */
 
+import { tagKey } from '../shared/document.js';
+import { workspaceIdOf } from '../shared/session.js';
+
 /** @param {unknown} value @returns {string} */
 export function text(value) {
   return typeof value === 'string' ? value : '';
@@ -28,6 +31,19 @@ export function rowRunning(row) {
   return row.status?.running === true
     || row.session.running === true
     || (row.agents?.running ?? 0) > 0;
+}
+
+/**
+ * One priority for a row: pending interaction, running turn/subagents, unread,
+ * idle. Attention lenses, the board and the row indicator all use it.
+ * @param {object} row
+ * @returns {'needs'|'running'|'unread'|'idle'}
+ */
+export function rowState(row) {
+  if (row.status?.pendingInteraction !== undefined) return 'needs';
+  if (rowRunning(row)) return 'running';
+  if (row.status?.completionUnread === true) return 'unread';
+  return 'idle';
 }
 
 /** @param {number} timestamp @param {number} now @returns {'today'|'yesterday'|'week'|'earlier'} */
@@ -79,6 +95,7 @@ export function buildRows({
   now,
 }) {
   const needle = query.trim().toLowerCase();
+  const wanted = filterTag === null ? null : tagKey(filterTag);
   const output = [];
   let archivedHidden = 0;
   for (const summary of sessions) {
@@ -93,7 +110,7 @@ export function buildRows({
       const haystack = `${title} ${cwd} ${workspace === null ? '' : `${workspace.title ?? ''} ${workspace.path ?? ''}`} ${rowTags.join(' ')}`.toLowerCase();
       if (!haystack.includes(needle)) continue;
     }
-    if (filterTag !== null && !rowTags.some(tag => tag.toLowerCase() === filterTag)) continue;
+    if (wanted !== null && !rowTags.some(tag => tagKey(tag) === wanted)) continue;
     output.push({
       id,
       session: summary,
@@ -119,17 +136,18 @@ export function buildRows({
  * @returns {Array<[string, { label: string, count: number }]>}
  */
 export function buildTagCounts({ sessions, tags, archived, showArchived, filterTag }) {
+  const wanted = filterTag === null ? null : tagKey(filterTag);
   const map = new Map();
   for (const summary of sessions) {
     if (archived.has(summary.id) && !showArchived) continue;
     for (const tag of tags[summary.id] ?? []) {
-      const key = tag.toLowerCase();
+      const key = tagKey(tag);
       const entry = map.get(key) ?? { label: tag, count: 0 };
       entry.count += 1;
       map.set(key, entry);
     }
   }
-  if (filterTag !== null && !map.has(filterTag)) map.set(filterTag, { label: filterTag, count: 0 });
+  if (wanted !== null && !map.has(wanted)) map.set(wanted, { label: filterTag, count: 0 });
   return [...map.entries()]
     .sort((left, right) => right[1].count - left[1].count || left[1].label.localeCompare(right[1].label));
 }
@@ -146,8 +164,9 @@ export function buildAttention(rows) {
   const pinned = [];
   const shown = new Set();
   for (const row of rows) {
-    if (row.status?.pendingInteraction !== undefined) { needs.push(row); shown.add(row.id); }
-    else if (rowRunning(row)) { active.push(row); shown.add(row.id); }
+    const state = rowState(row);
+    if (state === 'needs') { needs.push(row); shown.add(row.id); }
+    else if (state === 'running') { active.push(row); shown.add(row.id); }
   }
   for (const row of rows) {
     if (row.pinned && !shown.has(row.id)) pinned.push(row);
@@ -171,8 +190,9 @@ export function buildStream({ rows, focus, groupBy, now, t, workspaceItems }) {
     let pending = 0;
     let running = 0;
     for (const row of sectionRows) {
-      if (row.status?.pendingInteraction !== undefined) pending += 1;
-      else if (rowRunning(row)) running += 1;
+      const state = rowState(row);
+      if (state === 'needs') pending += 1;
+      else if (state === 'running') running += 1;
     }
     return { pending, running };
   };
@@ -196,7 +216,7 @@ export function buildStream({ rows, focus, groupBy, now, t, workspaceItems }) {
     for (const row of source) {
       if (row.tags.length === 0) { untagged.push(row); continue; }
       for (const tag of row.tags) {
-        const key = tag.toLowerCase();
+        const key = tagKey(tag);
         const entry = groups.get(key) ?? { label: tag, rows: [] };
         entry.rows.push(row);
         groups.set(key, entry);
@@ -215,18 +235,18 @@ export function buildStream({ rows, focus, groupBy, now, t, workspaceItems }) {
     for (const row of source) {
       const workspace = row.workspace;
       if (workspace === null || workspace === undefined) { loose.push(row); continue; }
-      const id = workspace.workspaceId ?? workspace.id;
+      const id = workspaceIdOf(workspace);
       const entry = byWorkspace.get(id) ?? { workspace, rows: [] };
       entry.rows.push(row);
       byWorkspace.set(id, entry);
     }
     const ordered = [...byWorkspace.values()].sort((left, right) => {
-      const leftIndex = (workspaceItems ?? []).findIndex(item => (item.workspaceId ?? item.id) === (left.workspace.workspaceId ?? left.workspace.id));
-      const rightIndex = (workspaceItems ?? []).findIndex(item => (item.workspaceId ?? item.id) === (right.workspace.workspaceId ?? right.workspace.id));
+      const leftIndex = (workspaceItems ?? []).findIndex(item => workspaceIdOf(item) === workspaceIdOf(left.workspace));
+      const rightIndex = (workspaceItems ?? []).findIndex(item => workspaceIdOf(item) === workspaceIdOf(right.workspace));
       return leftIndex - rightIndex;
     });
     for (const entry of ordered) {
-      const id = entry.workspace.workspaceId ?? entry.workspace.id;
+      const id = workspaceIdOf(entry.workspace);
       push(`workspace:${id}`, String(entry.workspace.title || basename(entry.workspace.path ?? '')), String(entry.workspace.path ?? ''), entry.rows);
     }
     if (loose.length > 0) push('workspace:none', t('panel.noWorkspace'), '', loose);
@@ -249,8 +269,9 @@ export function buildBoard({ rows, now, t }) {
   const today = [];
   const earlier = [];
   for (const row of rows) {
-    if (row.status?.pendingInteraction !== undefined) needs.push(row);
-    else if (rowRunning(row)) active.push(row);
+    const state = rowState(row);
+    if (state === 'needs') needs.push(row);
+    else if (state === 'running') active.push(row);
     else if (dayBucket(Number(row.session.updatedAt) || 0, now) === 'today') today.push(row);
     else earlier.push(row);
   }

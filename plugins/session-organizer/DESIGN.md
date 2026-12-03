@@ -66,6 +66,7 @@ snapshot it already holds.
 | [`src/host/agents.js`](src/host/agents.js) | Root-session subagent counts | `createSubagentCounts`; 5 second cache; 503 on a controller/list failure; no HTTP imports |
 | [`src/shared/document.js`](src/shared/document.js) | Tag/prefs/state rules and migration | Pure; no Node or React imports; used by both halves |
 | [`src/shared/routes.js`](src/shared/routes.js) | Route paths shared by the Host and the store | Four path constants; no behavior |
+| [`src/shared/session.js`](src/shared/session.js) | DSH row predicates | `isSubagentSession` and `workspaceIdOf` shared by the Host counter and the panel |
 | [`src/client/store.js`](src/client/store.js) | Fetch transport and document cache | `subscribe/getSnapshot/load/savePrefs/flushPrefs/refreshTags/changeTags/refreshAgents`; a failed load stays read-only (savePrefs and changeTags refuse), prefs are debounced last-write-wins, tag responses are authoritative, tag refresh never clobbers prefs, agent counts live in the snapshot |
 | [`src/client/derive.js`](src/client/derive.js) | Filtering, attention lenses, list sections, board columns | Pure; takes sessions/tags/filters/time/`t`; no React or fetch |
 | [`src/client/index.jsx`](src/client/index.jsx) | Slot registration, view state, rendering | No fetch and no document rules; writes go through the store, DSH actions arrive as props |
@@ -154,6 +155,7 @@ is the only automatic tag.
   tag responses, refresh isolation, agent counts, retry.
 - `derive.test.js` — filters, attention ordering, board partition, groupings.
 - `agents.test.js` — nested parent resolution, cache expiry and 503 failures.
+- `session.test.js` — subagent-row and workspace-identity predicates.
 - `host-routes.test.js` — state/prefs/tags/service round-trip, malformed JSON,
   version-1 normalization, and agents 200/503 over the HTTP routes.
 - `panel-smoke.test.js` — evaluates the built bundle, applies it on a fake

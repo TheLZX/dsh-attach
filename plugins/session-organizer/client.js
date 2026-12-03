@@ -32,6 +32,9 @@ module.exports = __toCommonJS(index_exports);
 var import_react = require("react");
 
 // src/shared/document.js
+function tagKey(value) {
+  return String(value ?? "").toLowerCase();
+}
 var MAX_TAG_LENGTH = 32;
 var MAX_TAGS_PER_SESSION = 12;
 var GROUP_BY = ["day", "tag", "workspace", "none"];
@@ -88,6 +91,14 @@ function emptyState() {
     prefs: { archived: false, groupBy: "day", collapsed: [...DEFAULT_COLLAPSED], view: "board" },
     updatedAt: 0
   };
+}
+
+// src/shared/session.js
+function isSubagentSession(session) {
+  return session !== null && typeof session === "object" && (session.origin === "subagent" || session.parentId !== void 0 || session.parentSessionId !== void 0);
+}
+function workspaceIdOf(workspace) {
+  return workspace?.workspaceId ?? workspace?.id;
 }
 
 // src/shared/routes.js
@@ -247,6 +258,12 @@ function basename(path) {
 function rowRunning(row) {
   return row.status?.running === true || row.session.running === true || (row.agents?.running ?? 0) > 0;
 }
+function rowState(row) {
+  if (row.status?.pendingInteraction !== void 0) return "needs";
+  if (rowRunning(row)) return "running";
+  if (row.status?.completionUnread === true) return "unread";
+  return "idle";
+}
 function dayBucket(timestamp, now) {
   const start = new Date(now);
   start.setHours(0, 0, 0, 0);
@@ -270,6 +287,7 @@ function buildRows({
   now
 }) {
   const needle = query.trim().toLowerCase();
+  const wanted = filterTag === null ? null : tagKey(filterTag);
   const output = [];
   let archivedHidden = 0;
   for (const summary of sessions) {
@@ -287,7 +305,7 @@ function buildRows({
       const haystack = `${title} ${cwd} ${workspace === null ? "" : `${workspace.title ?? ""} ${workspace.path ?? ""}`} ${rowTags.join(" ")}`.toLowerCase();
       if (!haystack.includes(needle)) continue;
     }
-    if (filterTag !== null && !rowTags.some((tag) => tag.toLowerCase() === filterTag)) continue;
+    if (wanted !== null && !rowTags.some((tag) => tagKey(tag) === wanted)) continue;
     output.push({
       id,
       session: summary,
@@ -306,17 +324,18 @@ function buildRows({
   return { rows: output, archivedHidden };
 }
 function buildTagCounts({ sessions, tags, archived, showArchived, filterTag }) {
+  const wanted = filterTag === null ? null : tagKey(filterTag);
   const map = /* @__PURE__ */ new Map();
   for (const summary of sessions) {
     if (archived.has(summary.id) && !showArchived) continue;
     for (const tag of tags[summary.id] ?? []) {
-      const key = tag.toLowerCase();
+      const key = tagKey(tag);
       const entry = map.get(key) ?? { label: tag, count: 0 };
       entry.count += 1;
       map.set(key, entry);
     }
   }
-  if (filterTag !== null && !map.has(filterTag)) map.set(filterTag, { label: filterTag, count: 0 });
+  if (wanted !== null && !map.has(wanted)) map.set(wanted, { label: filterTag, count: 0 });
   return [...map.entries()].sort((left, right) => right[1].count - left[1].count || left[1].label.localeCompare(right[1].label));
 }
 function buildAttention(rows) {
@@ -325,10 +344,11 @@ function buildAttention(rows) {
   const pinned = [];
   const shown = /* @__PURE__ */ new Set();
   for (const row of rows) {
-    if (row.status?.pendingInteraction !== void 0) {
+    const state = rowState(row);
+    if (state === "needs") {
       needs.push(row);
       shown.add(row.id);
-    } else if (rowRunning(row)) {
+    } else if (state === "running") {
       active.push(row);
       shown.add(row.id);
     }
@@ -347,8 +367,9 @@ function buildStream({ rows, focus, groupBy, now, t, workspaceItems }) {
     let pending = 0;
     let running = 0;
     for (const row of sectionRows) {
-      if (row.status?.pendingInteraction !== void 0) pending += 1;
-      else if (rowRunning(row)) running += 1;
+      const state = rowState(row);
+      if (state === "needs") pending += 1;
+      else if (state === "running") running += 1;
     }
     return { pending, running };
   };
@@ -373,7 +394,7 @@ function buildStream({ rows, focus, groupBy, now, t, workspaceItems }) {
         continue;
       }
       for (const tag of row.tags) {
-        const key = tag.toLowerCase();
+        const key = tagKey(tag);
         const entry = groups.get(key) ?? { label: tag, rows: [] };
         entry.rows.push(row);
         groups.set(key, entry);
@@ -393,18 +414,18 @@ function buildStream({ rows, focus, groupBy, now, t, workspaceItems }) {
         loose.push(row);
         continue;
       }
-      const id = workspace.workspaceId ?? workspace.id;
+      const id = workspaceIdOf(workspace);
       const entry = byWorkspace.get(id) ?? { workspace, rows: [] };
       entry.rows.push(row);
       byWorkspace.set(id, entry);
     }
     const ordered = [...byWorkspace.values()].sort((left, right) => {
-      const leftIndex = (workspaceItems ?? []).findIndex((item) => (item.workspaceId ?? item.id) === (left.workspace.workspaceId ?? left.workspace.id));
-      const rightIndex = (workspaceItems ?? []).findIndex((item) => (item.workspaceId ?? item.id) === (right.workspace.workspaceId ?? right.workspace.id));
+      const leftIndex = (workspaceItems ?? []).findIndex((item) => workspaceIdOf(item) === workspaceIdOf(left.workspace));
+      const rightIndex = (workspaceItems ?? []).findIndex((item) => workspaceIdOf(item) === workspaceIdOf(right.workspace));
       return leftIndex - rightIndex;
     });
     for (const entry of ordered) {
-      const id = entry.workspace.workspaceId ?? entry.workspace.id;
+      const id = workspaceIdOf(entry.workspace);
       push(`workspace:${id}`, String(entry.workspace.title || basename(entry.workspace.path ?? "")), String(entry.workspace.path ?? ""), entry.rows);
     }
     if (loose.length > 0) push("workspace:none", t("panel.noWorkspace"), "", loose);
@@ -419,8 +440,9 @@ function buildBoard({ rows, now, t }) {
   const today = [];
   const earlier = [];
   for (const row of rows) {
-    if (row.status?.pendingInteraction !== void 0) needs.push(row);
-    else if (rowRunning(row)) active.push(row);
+    const state = rowState(row);
+    if (state === "needs") needs.push(row);
+    else if (state === "running") active.push(row);
     else if (dayBucket(Number(row.session.updatedAt) || 0, now) === "today") today.push(row);
     else earlier.push(row);
   }
@@ -694,9 +716,10 @@ function ArchiveGlyph() {
 }
 function SessionRow({ row, t, current, highlight = false, handlers, onFilterTag, filterTag, readOnly = false }) {
   const status = row.status;
+  const state = rowState(row);
   const ownRunning = status?.running === true || row.session.running === true;
   const agentsRunning = (row.agents?.running ?? 0) > 0;
-  const dotClass = status?.pendingInteraction !== void 0 ? "pending" : ownRunning ? "running" : agentsRunning ? "agents" : status?.completionUnread === true ? "unread" : "";
+  const dotClass = state === "needs" ? "pending" : state === "running" ? ownRunning ? "running" : "agents" : state === "unread" ? "unread" : "";
   const indicator = dotClass === "pending" ? t("panel.needs") : dotClass === "running" ? t("panel.active") : dotClass === "agents" ? t("panel.agentsRunning") : dotClass === "unread" ? t("panel.unread") : "";
   const hint = row.workspace !== null && row.workspace !== void 0 ? String(row.workspace.title || basename(row.workspace.path ?? "")) : displayPath(row.cwd);
   const shownTags = row.tags.slice(0, 3);
@@ -753,11 +776,11 @@ function SessionRow({ row, t, current, highlight = false, handlers, onFilterTag,
                 TagChip,
                 {
                   tag,
-                  active: filterTag === tag.toLowerCase(),
+                  active: filterTag === tagKey(tag),
                   t,
                   onClick: (event) => {
                     event.stopPropagation();
-                    onFilterTag(tag.toLowerCase());
+                    onFilterTag(tagKey(tag));
                   }
                 },
                 tag
@@ -879,11 +902,11 @@ function BoardCard({ row, t, tone, onOpen, onFilterTag, filterTag }) {
                   TagChip,
                   {
                     tag,
-                    active: filterTag === tag.toLowerCase(),
+                    active: filterTag === tagKey(tag),
                     t,
                     onClick: (event) => {
                       event.stopPropagation();
-                      onFilterTag(tag.toLowerCase());
+                      onFilterTag(tagKey(tag));
                     }
                   },
                   tag
@@ -1007,7 +1030,7 @@ function SessionsPanel({
     for (const id of list.ids) {
       const summary = list.byId[id];
       if (summary === void 0 || summary.blank === true) continue;
-      if (summary.origin === "subagent" || summary.parentId !== void 0) continue;
+      if (isSubagentSession(summary)) continue;
       output.push(summary);
     }
     return output;
@@ -1065,7 +1088,7 @@ function SessionsPanel({
   };
   const updatePrefs = (patch) => store.savePrefs({ ...prefs, ...patch });
   const toggleFilterTag = (tag) => {
-    const key = tag.toLowerCase();
+    const key = tagKey(tag);
     const next = filterTag === key ? null : key;
     viewState.filterTag = next;
     setFilterTag(next);

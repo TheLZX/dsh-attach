@@ -7,6 +7,7 @@ const ITEMS = [
   { sessionId: 'root', running: false },
   { sessionId: 'sub-1', origin: 'subagent', parentSessionId: 'root', running: true },
   { sessionId: 'sub-2', origin: 'subagent', parentSessionId: 'sub-1', running: true },
+  { sessionId: 'sub-3', parentSessionId: 'sub-1', running: true },
   { sessionId: 'orphan', origin: 'subagent', parentSessionId: 'ghost', running: true },
   { sessionId: 'root-2', running: true },
 ];
@@ -25,7 +26,7 @@ test('counts nested subagents under their root', async () => {
   const source = controller();
   const agents = createSubagentCounts({ getController: () => source, now: () => 0 });
   assert.deepEqual(await agents.counts(), {
-    counts: { root: { total: 2, running: 2 } },
+    counts: { root: { total: 3, running: 3 } },
   });
 });
 
@@ -58,5 +59,5 @@ test('a list failure is a 503 and is not cached', async () => {
 
   source = controller();
   const value = await agents.counts();
-  assert.deepEqual(value, { counts: { root: { total: 2, running: 2 } } });
+  assert.deepEqual(value, { counts: { root: { total: 3, running: 3 } } });
 });

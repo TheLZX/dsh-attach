@@ -9,6 +9,7 @@ import {
   buildTagCounts,
   dayBucket,
   rowRunning,
+  rowState,
 } from '../src/client/derive.js';
 
 const NOW = new Date(2026, 11, 3, 12, 0, 0).getTime();
@@ -52,6 +53,15 @@ test('rowRunning counts the own turn and running subagents', () => {
   assert.equal(rowRunning({ ...idle, status: { running: true } }), true);
   assert.equal(rowRunning({ ...idle, session: { running: true } }), true);
   assert.equal(rowRunning({ ...idle, agents: { total: 3, running: 1 } }), true);
+});
+
+test('rowState applies the shared priority', () => {
+  const base = { status: undefined, session: { running: false }, agents: null };
+  assert.equal(rowState(base), 'idle');
+  assert.equal(rowState({ ...base, status: { completionUnread: true } }), 'unread');
+  assert.equal(rowState({ ...base, session: { running: true }, status: { completionUnread: true } }), 'running');
+  assert.equal(rowState({ ...base, agents: { total: 1, running: 1 }, status: { completionUnread: true } }), 'running');
+  assert.equal(rowState({ ...base, status: { pendingInteraction: {}, completionUnread: true } }), 'needs');
 });
 
 test('dayBucket splits at local midnight', () => {
@@ -178,7 +188,7 @@ test('buildStream duplicates multi-tag rows and keeps untagged last', () => {
 
 test('buildStream groups by workspace order and falls back to no workspace', () => {
   const first = { id: 'w1', title: 'First', path: '/ws/first' };
-  const second = { id: 'w2', title: '', path: '/ws/second' };
+  const second = { workspaceId: 'w2', title: '', path: '/ws/second' };
   const byWorkspace = new Map([['a', first], ['b', second]]);
   const rows = rowsOf([session('a'), session('b'), session('c')], { workspaceBySession: byWorkspace });
   const sections = buildStream({

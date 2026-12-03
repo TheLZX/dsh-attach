@@ -12,6 +12,11 @@
  * is derived from tags and attributes instead of stored as an entity.
  */
 
+/** Case-insensitive identity of a tag, without changing its spelling. */
+export function tagKey(value) {
+  return String(value ?? '').toLowerCase();
+}
+
 /** Longest accepted tag, in characters. */
 export const MAX_TAG_LENGTH = 32;
 

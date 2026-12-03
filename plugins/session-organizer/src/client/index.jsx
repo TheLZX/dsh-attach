@@ -10,7 +10,8 @@
  * and tags live in `~/.dsh/session-organizer/state.json`.
  */
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { emptyState } from '../shared/document.js';
+import { emptyState, tagKey } from '../shared/document.js';
+import { isSubagentSession } from '../shared/session.js';
 import { store } from './store.js';
 import STYLE from './styles.css';
 import {
@@ -21,6 +22,7 @@ import {
   buildStream,
   buildTagCounts,
   normalizeSlashes,
+  rowState,
 } from './derive.js';
 
 const PANEL_ID = 'session-organizer';
@@ -299,13 +301,13 @@ function ArchiveGlyph() {
 /** One session row. */
 function SessionRow({ row, t, current, highlight = false, handlers, onFilterTag, filterTag, readOnly = false }) {
   const status = row.status;
+  const state = rowState(row);
   const ownRunning = status?.running === true || row.session.running === true;
   const agentsRunning = (row.agents?.running ?? 0) > 0;
-  const dotClass = status?.pendingInteraction !== undefined
+  const dotClass = state === 'needs'
     ? 'pending'
-    : ownRunning ? 'running'
-      : agentsRunning ? 'agents'
-        : status?.completionUnread === true ? 'unread' : '';
+    : state === 'running' ? (ownRunning ? 'running' : 'agents')
+      : state === 'unread' ? 'unread' : '';
   const indicator = dotClass === 'pending'
     ? t('panel.needs')
     : dotClass === 'running' ? t('panel.active')
@@ -347,9 +349,9 @@ function SessionRow({ row, t, current, highlight = false, handlers, onFilterTag,
             <TagChip
               key={tag}
               tag={tag}
-              active={filterTag === tag.toLowerCase()}
+              active={filterTag === tagKey(tag)}
               t={t}
-              onClick={(event) => { event.stopPropagation(); onFilterTag(tag.toLowerCase()); }}
+              onClick={(event) => { event.stopPropagation(); onFilterTag(tagKey(tag)); }}
             />
           ))}
           {overflow > 0 && <span className="so-tagMore">+{overflow}</span>}
@@ -414,9 +416,9 @@ function BoardCard({ row, t, tone, onOpen, onFilterTag, filterTag }) {
               <TagChip
                 key={tag}
                 tag={tag}
-                active={filterTag === tag.toLowerCase()}
+                active={filterTag === tagKey(tag)}
                 t={t}
-                onClick={(event) => { event.stopPropagation(); onFilterTag(tag.toLowerCase()); }}
+                onClick={(event) => { event.stopPropagation(); onFilterTag(tagKey(tag)); }}
               />
             ))}
             {row.tags.length > 3 && <span className="so-tagMore">+{row.tags.length - 3}</span>}
@@ -527,7 +529,7 @@ function SessionsPanel({
     for (const id of list.ids) {
       const summary = list.byId[id];
       if (summary === undefined || summary.blank === true) continue;
-      if (summary.origin === 'subagent' || summary.parentId !== undefined) continue;
+      if (isSubagentSession(summary)) continue;
       output.push(summary);
     }
     return output;
@@ -588,7 +590,7 @@ function SessionsPanel({
   const updatePrefs = (patch) => store.savePrefs({ ...prefs, ...patch });
 
   const toggleFilterTag = (tag) => {
-    const key = tag.toLowerCase();
+    const key = tagKey(tag);
     const next = filterTag === key ? null : key;
     viewState.filterTag = next;
     setFilterTag(next);

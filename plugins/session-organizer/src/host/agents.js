@@ -10,6 +10,8 @@
  * No HTTP or Cordis imports: the factory takes a controller getter and a clock.
  */
 
+import { isSubagentSession } from '../shared/session.js';
+
 const DEFAULT_CACHE_MS = 5_000;
 const LIST_TIMEOUT_MS = 5_000;
 
@@ -54,7 +56,7 @@ export function createSubagentCounts({ getController, cacheMs = DEFAULT_CACHE_MS
       if (roots.has(sessionId)) return roots.get(sessionId);
       let current = byId.get(sessionId);
       const seen = new Set();
-      while (current !== undefined && current.origin === 'subagent') {
+      while (current !== undefined && isSubagentSession(current)) {
         if (seen.has(current.sessionId)) { current = undefined; break; }
         seen.add(current.sessionId);
         const parent = typeof current.parentSessionId === 'string' ? current.parentSessionId : '';
@@ -65,7 +67,7 @@ export function createSubagentCounts({ getController, cacheMs = DEFAULT_CACHE_MS
       return root;
     };
     for (const item of items) {
-      if (item?.origin !== 'subagent') continue;
+      if (!isSubagentSession(item)) continue;
       const root = rootOf(item.sessionId);
       if (root === null) continue;
       const entry = result[root] ?? { total: 0, running: 0 };
