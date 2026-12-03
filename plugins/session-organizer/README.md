@@ -77,6 +77,11 @@ Delete the file to reset tags and preferences.
 - Sessions from other hosts (for example a remote `dsh-attach` host) are not listed here.
 - No drag and drop; tag/move actions are buttons and menus.
 
+## Design
+
+The document contract, module boundaries, transport, view model and testing
+notes live in [DESIGN.md](DESIGN.md).
+
 ## Build
 
 `client.js` is bundled from `src/client/index.jsx`:

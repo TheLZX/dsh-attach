@@ -561,7 +561,13 @@ function Section({ section, t, collapsed, onToggle, isStatic = false, virtual = 
   );
 }
 
-/** The full-page Sessions panel. */
+/**
+ * The full-page Sessions panel.
+ *
+ * Composition only: it reads the store snapshot, calls the pure functions in
+ * `derive.js`, and renders. Tag/preference writes go through the store; DSH
+ * actions (open, pin, archive, select) arrive as props.
+ */
 function SessionsPanel({
   t, useSessions, useSessionStatus, useWorkspaces,
   openSession, pinSession, unpinSession, archiveSession, unarchiveSession, selectPanel,

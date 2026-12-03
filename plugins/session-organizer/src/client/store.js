@@ -24,10 +24,24 @@ const AGENTS_URL = '/session-organizer/agents';
 const SAVE_DEBOUNCE_MS = 400;
 
 /**
+ * The panel's view of the organizer document. `state` is null until a load
+ * succeeds; `writable` stays false after a failed load, and `agents` is the
+ * latest root-session subagent count map.
+ *
+ * @typedef {object} OrganizerSnapshot
+ * @property {'idle'|'loading'|'ready'} status
+ * @property {object|null} state
+ * @property {string|null} error
+ * @property {'unreachable'|null} loadError
+ * @property {boolean} writable
+ * @property {Record<string, { total: number, running: number }>} agents
+ */
+
+/**
  * @param {{ fetchImpl?: typeof fetch, debounceMs?: number }} [options]
  * @returns {{
  *   subscribe: (listener: () => void) => () => void,
- *   getSnapshot: () => object,
+ *   getSnapshot: () => OrganizerSnapshot,
  *   load: () => Promise<void>,
  *   savePrefs: (prefs: object) => void,
  *   flushPrefs: () => Promise<void>,

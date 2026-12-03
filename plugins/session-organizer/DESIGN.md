@@ -1,0 +1,168 @@
+# session-organizer design
+
+The panel is a **view** over DSH sessions plus one small document it owns
+(tags and view preferences). It does not change DSH semantics: sessions,
+workspaces, titles, pin/archive state and the session log remain DSH's, and
+the panel only reads them through public client services.
+
+## Entities
+
+| Entity | Owner | Use |
+| --- | --- | --- |
+| Session | DSH | Row/card identity, title, folder, status, update time |
+| Tag | this plugin | User/caller dimension: filter, group, board badges |
+| Workspace | DSH (read-only) | Attribute shown as a hint and used by the Workspace view |
+
+There is deliberately **no project or group entity**. Grouping is derived
+from tags and attributes; the version-1 `groups`/`assignments` fields are
+dropped on migration. A workspace is an attribute of a session, not a
+container the plugin creates, renames or joins.
+
+Subagent sessions are not listed. Their running counts are attributed to
+their root session (see `/agents`), so a root whose own turn ended but whose
+subagents still run appears as **Active**.
+
+## The document
+
+`$DSH_HOME/session-organizer/state.json` (default `~/.dsh/...`):
+
+```json
+{
+  "version": 2,
+  "tags": { "session-…": ["multica", "review"] },
+  "prefs": {
+    "archived": false,
+    "groupBy": "day",
+    "collapsed": ["day:earlier"],
+    "view": "board"
+  },
+  "updatedAt": 0
+}
+```
+
+Rules live in [`src/shared/document.js`](src/shared/document.js) — the only
+definition the Host and the Client share:
+
+- A tag is trimmed, loses leading `#`, has whitespace runs replaced by `-`,
+  and is capped at 32 characters.
+- A session keeps at most 12 tags; adding is case-insensitive deduplicated.
+- `groupBy` is one of `day`, `tag`, `workspace`, `none`; `view` is `board`
+  or `list`; `archived` is a boolean; `collapsed` is a bounded list of
+  section keys.
+- A version-1 document is coerced to version 2: groups and assignments are
+  dropped, fold keys reset, and the default view becomes `board`.
+
+Writes are atomic (`writeFile` to a sibling, then `rename`) and serialized so
+two tag operations cannot drop one another. The Host owns the file; the
+Client never computes a document to write, except for the debounced prefs
+snapshot it already holds.
+
+## Modules
+
+| Module | Responsibility | Interface / invariants |
+| --- | --- | --- |
+| [`index.js`](index.js) | Host: routes, persistence, `sessionOrganizerTags` service | Four HTTP routes, one service; owns the document and its cache |
+| [`src/shared/document.js`](src/shared/document.js) | Tag/prefs/state rules and migration | Pure; no Node or React imports; used by both halves |
+| [`src/client/store.js`](src/client/store.js) | Fetch transport and document cache | `subscribe/getSnapshot/load/savePrefs/flushPrefs/refreshTags/changeTags/refreshAgents`; failed load stays read-only, prefs are debounced last-write-wins, tag responses are authoritative, tag refresh never clobbers prefs, agent counts live in the snapshot |
+| [`src/client/derive.js`](src/client/derive.js) | Filtering, attention lenses, list sections, board columns | Pure; takes sessions/tags/filters/time/`t`; no React or fetch |
+| [`src/client/index.jsx`](src/client/index.jsx) | Slot registration, view state, rendering | No fetch and no document rules; writes go through the store, DSH actions arrive as props |
+| [`scripts/build-client.mjs`](scripts/build-client.mjs) | Bundle the Client half | Only `react` and `react/jsx-runtime` stay external |
+
+The store snapshot is the panel's only asynchronous input:
+
+```js
+{
+  status: 'idle' | 'loading' | 'ready',
+  state: null | { version: 2, tags, prefs, updatedAt },
+  error: string | null,        // last preference-write failure
+  loadError: 'unreachable' | null,
+  writable: boolean,           // false until a load succeeds
+  agents: { [sessionId]: { total, running } },
+}
+```
+
+`derive.buildRows` turns sessions into rows; `buildAttention` splits
+needs/active/pinned; `buildStream` produces the list sections;
+`buildBoard` produces the four state columns. All take `now` so tests can
+pin the day boundaries.
+
+## Transport
+
+All routes are under `/session-organizer` and are admitted only through the
+connection's `requestRejection` check.
+
+| Route | Method | Body | Response |
+| --- | --- | --- | --- |
+| `/state` | GET | — | `{ state, migrated }` |
+| `/prefs` | PUT | `{ prefs }` | `{ state }` |
+| `/tags` | POST | `{ sessionId, add? , remove? , set? }` | `{ sessionId, tags }` |
+| `/agents` | GET | — | `{ counts: { [rootId]: { total, running } } }` |
+
+`/agents` derives counts from the Host session controller, walks subagent
+`parentSessionId` links to their root, and caches the result for five
+seconds. The panel polls it every 15 seconds and on window focus; a failed
+poll keeps the previous counts.
+
+The Store treats `/tags`' response as authoritative for that session and
+`/state` refreshes as tag-only, so a refresh cannot overwrite a preference
+edit in flight.
+
+## View model
+
+- **Filter**: one tag at a time, matched case-insensitively. Clicking the
+  selected chip (in the tag bar or on a card/row) clears it. A single tag
+  keeps the result predictable; multi-tag AND is intentionally not offered.
+- **Search**: matches title, folder, workspace title/path and tags; shows a
+  flat result list.
+- **Attention**: **Needs you** (pending interaction), **Active** (own turn
+  running *or* running subagents), **Pinned** (not repeated above). These
+  rows are removed from the stream below.
+- **Board** (default): Needs you / Active / Today / Earlier. Earlier shows
+  only pinned rows; the remainder is a count with **Open timeline**.
+- **List**: Timeline (day buckets), Tags (multi-tag rows repeat), Workspace
+  (workspace order, then No workspace), Flat (one list).
+
+## Caller contract
+
+`dsh-attach --exec --tag` sends tag names to `/tags`; the organizer Host is
+the single authority for normalization and limits. A caller may also inject
+the Host service:
+
+```js
+const tags = ctx.get('sessionOrganizerTags')
+await tags.add(sessionId, ['multica'])
+```
+
+Sessions launched by Multica get `multica` from the adapter by default; this
+is the only automatic tag.
+
+## Testing
+
+`npm test` in this directory runs `node --test test/*.test.js`:
+
+- `document.test.js` — normalization, caps, prefs defaults, migration.
+- `store.test.js` — read-only after a failed load, legacy repair, debounce,
+  tag responses, refresh isolation, agent counts, retry.
+- `derive.test.js` — filters, attention ordering, board partition, groupings.
+- `panel-smoke.test.js` — evaluates the built bundle, applies it on a fake
+  context, and renders a board card plus a tagged agent-running list row.
+
+The smoke test reads the committed [`client.js`](client.js); run
+`npm run build` after changing the Client source before `npm test`.
+The repo's own test suite does not run these plugin tests.
+
+## Changing the panel
+
+- **Add a grouping/view**: add the derivation in `derive.js` with tests, then
+  the switcher entry and rendering in `index.jsx`; `GROUP_BY` and prefs
+  normalization live in `document.js`.
+- **Add or change a tag rule**: edit `document.js` only; both halves follow.
+- **Add a route**: add it in `index.js` and the corresponding method in
+  `store.js`; document the response in this file.
+- **Change the board**: `buildBoard` plus its tests, then the small render
+  branch; keep `Earlier` summarized rather than listing everything.
+
+## Non-goals
+
+No workspace writes, no subagent rows, no drag and drop, no stored
+project/group entity, and no changes to DSH's session or workspace schemas.

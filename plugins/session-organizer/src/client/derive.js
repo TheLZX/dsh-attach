@@ -42,12 +42,28 @@ export function dayBucket(timestamp, now) {
 }
 
 /**
+ * A rendered Session row: the DSH summary plus the attributes the panel uses.
+ * @typedef {object} Row
+ * @property {string} id
+ * @property {object} session
+ * @property {string} title
+ * @property {string} cwd
+ * @property {object|null} workspace
+ * @property {string[]} tags
+ * @property {boolean} archived
+ * @property {boolean} pinned
+ * @property {object|undefined} status
+ * @property {{ total: number, running: number }|null} agents
+ * @property {number} now
+ */
+
+/**
  * Filter and enrich the Session list into sorted rows.
  * @param {{ sessions: object[], archived: Set<string>, pinned: Set<string>,
  *   workspaceBySession: Map<string, object>, tags: Record<string, string[]>,
  *   showArchived: boolean, query: string, filterTag: string | null,
  *   statuses: Map<string, object>, agents: Record<string, object>, now: number }} input
- * @returns {{ rows: object[], archivedHidden: number }}
+ * @returns {{ rows: Row[], archivedHidden: number }}
  */
 export function buildRows({
   sessions,
