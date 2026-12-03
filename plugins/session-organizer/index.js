@@ -52,8 +52,9 @@ function stateFile() {
 
 /**
  * Read the document and whether it predates the tags-only shape. A file that
- * cannot be parsed is renamed to `state.json.bad-<timestamp>` and the caller
- * receives an empty document, so the bad file is never silently overwritten.
+ * cannot be parsed, is not an object, or declares an unknown future version is
+ * renamed to `state.json.bad-<timestamp>` and the caller receives an empty
+ * document, so the bad file is never silently overwritten.
  * @returns {Promise<{ state: object, migrated: boolean }>}
  */
 async function readDocument() {

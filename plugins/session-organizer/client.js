@@ -195,6 +195,7 @@ function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs = SAVE_
   let prefsTimer = null;
   let prefsSaving = false;
   let prefsAgain = false;
+  let prefsDirty = false;
   let tagChain = Promise.resolve();
   async function fail(response) {
     let message = `HTTP ${response.status}`;
@@ -253,7 +254,11 @@ function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs = SAVE_
     const current = snapshot.state;
     if (current === null) return;
     update({ state: { ...current, prefs: { ...prefs } } });
-    if (snapshot.writable !== true) return;
+    if (snapshot.writable !== true) {
+      prefsDirty = true;
+      return;
+    }
+    prefsDirty = false;
     if (prefsTimer !== null) clearTimeout(prefsTimer);
     prefsTimer = setTimeout(() => {
       prefsTimer = null;
@@ -266,10 +271,16 @@ function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs = SAVE_
       const body = await readStateBody();
       if (!isObject(body) || !isObject(body.state)) throw new Error("the Host returned no state");
       const raw = body.state;
-      const state = normalizeState(raw);
+      const incoming = normalizeState(raw);
+      const localPrefs = prefsDirty ? snapshot.state?.prefs ?? null : null;
+      const state = localPrefs === null ? incoming : { ...incoming, prefs: { ...localPrefs } };
       update({ status: "ready", state, writable: true, loadError: null, error: null });
-      if (isLegacyState(raw) || body.migrated === true) savePrefs(state.prefs);
+      if (localPrefs !== null) {
+        prefsDirty = false;
+        savePrefs(localPrefs);
+      } else if (isLegacyState(raw) || body.migrated === true) savePrefs(incoming.prefs);
     } catch {
+      prefsDirty = false;
       update({ status: "ready", state: emptyState(), writable: false, loadError: "unreachable", error: null });
     }
   }
@@ -280,8 +291,13 @@ function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs = SAVE_
         if (!isObject(body) || !isObject(body.state)) return;
         const incoming = normalizeState(body.state);
         if (snapshot.writable !== true) {
-          update({ state: incoming, writable: true, loadError: null, error: null, status: "ready" });
-          if (isLegacyState(body.state) || body.migrated === true) savePrefs(incoming.prefs);
+          const localPrefs = prefsDirty ? snapshot.state?.prefs ?? null : null;
+          const state = localPrefs === null ? incoming : { ...incoming, prefs: { ...localPrefs } };
+          update({ state, writable: true, loadError: null, error: null, status: "ready" });
+          if (localPrefs !== null) {
+            prefsDirty = false;
+            savePrefs(localPrefs);
+          } else if (isLegacyState(body.state) || body.migrated === true) savePrefs(incoming.prefs);
           return;
         }
         if (snapshot.state === null) return;

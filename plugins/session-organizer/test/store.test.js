@@ -250,15 +250,22 @@ test('a successful refresh recovers a failed load', async () => {
         : json(stateOf({}, { 'session-1': ['keep'] }).body);
     },
     [TAGS_URL]: () => json({ sessionId: 'session-1', tags: ['keep', 'new'], dropped: 0 }),
+    [PREFS_URL]: () => json({ prefs: {} }),
   });
   const store = createOrganizerStore({ fetchImpl, debounceMs: 0 });
 
   await store.load();
   assert.equal(store.getSnapshot().writable, false);
+  store.savePrefs({ ...store.getSnapshot().state.prefs, archived: true, groupBy: 'tag' });
+  assert.equal(store.getSnapshot().state.prefs.archived, true);
+
   await store.refreshTags();
   assert.equal(store.getSnapshot().writable, true);
   assert.equal(store.getSnapshot().loadError, null);
   assert.deepEqual(store.getSnapshot().state.tags, { 'session-1': ['keep'] });
+  assert.equal(store.getSnapshot().state.prefs.archived, true, 'local prefs survive recovery');
+  assert.equal(store.getSnapshot().state.prefs.groupBy, 'tag');
+  await store.flushPrefs();
 
   const result = await store.changeTags('session-1', { add: ['new'] });
   assert.deepEqual(result, { tags: ['keep', 'new'], dropped: 0 });

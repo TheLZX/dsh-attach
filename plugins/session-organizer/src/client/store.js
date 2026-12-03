@@ -26,8 +26,8 @@ const SAVE_DEBOUNCE_MS = 400;
 
 /**
  * The panel's view of the organizer document. `state` is null until a load
- * succeeds; `writable` stays false after a failed load, and `agents` is the
- * latest root-session subagent count map.
+ * succeeds; `writable` is false after a failed load until a complete read
+ * recovers it, and `agents` is the latest root-session subagent count map.
  *
  * @typedef {object} OrganizerSnapshot
  * @property {'idle'|'loading'|'ready'} status
@@ -70,6 +70,7 @@ export function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs 
   let prefsTimer = null;
   let prefsSaving = false;
   let prefsAgain = false;
+  let prefsDirty = false;
   /** Tag reads and writes share one queue so a late refresh cannot win. */
   let tagChain = Promise.resolve();
 
@@ -136,7 +137,8 @@ export function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs 
     // View preferences can stay usable after a failed load; they are local
     // only because nothing may be persisted in that state.
     update({ state: { ...current, prefs: { ...prefs } } });
-    if (snapshot.writable !== true) return;
+    if (snapshot.writable !== true) { prefsDirty = true; return; }
+    prefsDirty = false;
     if (prefsTimer !== null) clearTimeout(prefsTimer);
     prefsTimer = setTimeout(() => { prefsTimer = null; void flushPrefs(); }, debounceMs);
   }
@@ -152,10 +154,14 @@ export function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs 
       const body = await readStateBody();
       if (!isObject(body) || !isObject(body.state)) throw new Error('the Host returned no state');
       const raw = body.state;
-      const state = normalizeState(raw);
+      const incoming = normalizeState(raw);
+      const localPrefs = prefsDirty ? snapshot.state?.prefs ?? null : null;
+      const state = localPrefs === null ? incoming : { ...incoming, prefs: { ...localPrefs } };
       update({ status: 'ready', state, writable: true, loadError: null, error: null });
-      if (isLegacyState(raw) || body.migrated === true) savePrefs(state.prefs);
+      if (localPrefs !== null) { prefsDirty = false; savePrefs(localPrefs); }
+      else if (isLegacyState(raw) || body.migrated === true) savePrefs(incoming.prefs);
     } catch {
+      prefsDirty = false;
       update({ status: 'ready', state: emptyState(), writable: false, loadError: 'unreachable', error: null });
     }
   }
@@ -169,10 +175,13 @@ export function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs 
         const incoming = normalizeState(body.state);
         if (snapshot.writable !== true) {
           // The load failed earlier; a complete read now proves the document is
-          // available again, so restore write access instead of waiting for a
-          // manual retry.
-          update({ state: incoming, writable: true, loadError: null, error: null, status: 'ready' });
-          if (isLegacyState(body.state) || body.migrated === true) savePrefs(incoming.prefs);
+          // available again. Keep any view preferences edited while it was
+          // read-only, then persist them now that writing is allowed.
+          const localPrefs = prefsDirty ? snapshot.state?.prefs ?? null : null;
+          const state = localPrefs === null ? incoming : { ...incoming, prefs: { ...localPrefs } };
+          update({ state, writable: true, loadError: null, error: null, status: 'ready' });
+          if (localPrefs !== null) { prefsDirty = false; savePrefs(localPrefs); }
+          else if (isLegacyState(body.state) || body.migrated === true) savePrefs(incoming.prefs);
           return;
         }
         if (snapshot.state === null) return;

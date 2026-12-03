@@ -122,9 +122,10 @@ already on screen; a cache hit may still return the last successful counts.
 `dropped` counts additions refused by the 12-tag cap; the panel shows a limit
 notice when it is non-zero. A `PUT /prefs` merges the supplied fields into the
 current preferences; omitted fields keep their stored value. The Store treats
-`/tags`' response as authoritative for that session and
-`/state` refreshes as tag-only, so a refresh cannot overwrite a preference
-edit in flight.
+`/tags`' response as authoritative for that session. While writable, `/state`
+refreshes replace tags only, so they cannot overwrite a preference edit in
+flight; a refresh after a failed load also restores write access and keeps
+local view prefs, then persists them.
 
 ## View model
 
@@ -172,7 +173,7 @@ is the only automatic tag.
   tag responses, refresh isolation, agent counts, retry.
 - `derive.test.js` — filters, attention ordering, board partition, groupings.
 - `agents.test.js` — nested parent resolution, cache expiry and 503 failures.
-- `session.test.js` — subagent-row and workspace-identity predicates.
+- `session.test.js` — subagent-row predicate.
 - `session-actions.test.js` — archive refusal, confirmation and the stopActivity retry.
 - `host-routes.test.js` — state/prefs/tags/service round-trip, malformed JSON,
   version-1 normalization, a dropped 13th tag, corrupt-file backup, and
