@@ -110,14 +110,17 @@ async function subagentCounts(ctx) {
   if (now - agentsCache.at < AGENTS_CACHE_MS) return agentsCache.value;
   const controller = ctx.get('sessionController') ?? ctx.sessionController;
   if (controller === undefined || controller === null || typeof controller.list !== 'function') {
-    return { counts: {} };
+    throw Object.assign(new Error('the session controller is unavailable'), { statusCode: 503 });
   }
   let items = [];
   try {
     const value = await controller.list({}, AbortSignal.timeout(5_000));
     items = Array.isArray(value?.items) ? value.items : [];
-  } catch {
-    return { counts: {} };
+  } catch (error) {
+    throw Object.assign(
+      new Error(`cannot read the session list: ${error instanceof Error ? error.message : String(error)}`),
+      { statusCode: 503 },
+    );
   }
   const byId = new Map();
   for (const item of items) {
@@ -299,7 +302,8 @@ export function apply(ctx) {
         try {
           sendJson(response, 200, await subagentCounts(webCtx));
         } catch (error) {
-          sendJson(response, 500, { code: 'agents-failed', message: error instanceof Error ? error.message : String(error) });
+          const status = typeof error?.statusCode === 'number' ? error.statusCode : 500;
+          sendJson(response, status, { code: 'agents-failed', message: error instanceof Error ? error.message : String(error) });
         }
       },
     }), 'dsh-session-organizer: agents route');

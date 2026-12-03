@@ -137,6 +137,24 @@ test('refreshAgents publishes the root-session counts', async () => {
   assert.deepEqual(store.getSnapshot().agents, { 'session-1': { total: 3, running: 2 } });
 });
 
+test('a failed agent poll keeps the previous counts', async () => {
+  let fail = false;
+  const fetchImpl = fakeFetch({
+    [AGENTS_URL]: () => (fail
+      ? json({}, 503)
+      : json({ counts: { 'session-1': { total: 3, running: 2 } } })),
+  });
+  const store = createOrganizerStore({ fetchImpl, debounceMs: 0 });
+
+  await store.refreshAgents();
+  const before = { 'session-1': { total: 3, running: 2 } };
+  assert.deepEqual(store.getSnapshot().agents, before);
+
+  fail = true;
+  await store.refreshAgents();
+  assert.deepEqual(store.getSnapshot().agents, before);
+});
+
 test('a retry after a failed load becomes writable', async () => {
   let attempts = 0;
   const fetchImpl = fakeFetch({
