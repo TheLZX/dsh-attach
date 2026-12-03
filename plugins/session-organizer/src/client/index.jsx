@@ -12,6 +12,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { VIEW_OPTIONS, emptyState, tagKey, viewOf } from '../shared/document.js';
 import { isSubagentSession } from '../shared/session.js';
+import { archiveSessionWithConfirmation } from './session-actions.js';
 import { store } from './store.js';
 import STYLE from './styles.css';
 import {
@@ -622,34 +623,18 @@ function SessionsPanel({
   const archiveOne = async (id) => {
     setActionError(null);
     const wasCurrent = id === currentId;
-    try {
-      await archiveSession(id);
-    } catch (error) {
-      const refusal = error !== null && typeof error === 'object'
-        && error.name === 'WorkspaceArchiveError'
-        && error.rpcError?.code === 'workspace/session-active';
-      if (!refusal) {
-        setActionError(errorText(error));
-        return;
-      }
-      const activity = error.rpcError?.details?.activity;
-      const detail = Array.isArray(activity)
-        ? activity
-          .map(entry => (entry !== null && typeof entry === 'object' && typeof entry.kind === 'string' ? entry.kind : ''))
-          .filter(Boolean)
-          .join(', ')
-        : '';
-      const confirmed = typeof window !== 'undefined' && typeof window.confirm === 'function'
-        && window.confirm(t('panel.archiveRunning', { detail: detail === '' ? t('panel.runningWork') : detail }));
-      if (!confirmed) return;
-      try {
-        await archiveSession(id, { stopActivity: true });
-      } catch (next) {
-        setActionError(errorText(next));
-        return;
-      }
+    const result = await archiveSessionWithConfirmation(id, {
+      archiveSession,
+      confirm: message => typeof window !== 'undefined'
+        && typeof window.confirm === 'function'
+        && window.confirm(message),
+      t,
+    });
+    if (result.error !== undefined) {
+      setActionError(errorText(result.error));
+      return;
     }
-    if (wasCurrent) selectPanel();
+    if (result.archived && wasCurrent) selectPanel();
   };
 
   const handlers = {

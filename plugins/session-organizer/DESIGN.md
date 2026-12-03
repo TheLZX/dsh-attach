@@ -69,6 +69,7 @@ snapshot it already holds.
 | [`src/shared/session.js`](src/shared/session.js) | DSH row predicates | `isSubagentSession` and `workspaceIdOf` shared by the Host counter and the panel |
 | [`src/client/store.js`](src/client/store.js) | Fetch transport and document cache | `subscribe/getSnapshot/load/savePrefs/flushPrefs/refreshTags/changeTags/refreshAgents`; a failed load stays read-only (savePrefs and changeTags refuse), prefs are debounced last-write-wins, tag responses are authoritative, tag refresh never clobbers prefs, agent counts live in the snapshot |
 | [`src/client/derive.js`](src/client/derive.js) | Filtering, attention lenses, list sections, board columns | Pure; takes sessions/tags/filters/time/`t`; no React or fetch |
+| [`src/client/session-actions.js`](src/client/session-actions.js) | Archive confirmation adapter | Owns the active-work refusal, confirmation and stopActivity retry; `confirm`/`t` injected |
 | [`src/client/index.jsx`](src/client/index.jsx) | Slot registration, view state, rendering | No fetch and no document rules; writes go through the store, DSH actions arrive as props |
 | [`scripts/build-client.mjs`](scripts/build-client.mjs) | Bundle the Client half | Only `react` and `react/jsx-runtime` stay external |
 
@@ -160,6 +161,7 @@ is the only automatic tag.
 - `derive.test.js` — filters, attention ordering, board partition, groupings.
 - `agents.test.js` — nested parent resolution, cache expiry and 503 failures.
 - `session.test.js` — subagent-row and workspace-identity predicates.
+- `session-actions.test.js` — archive refusal, confirmation and the stopActivity retry.
 - `host-routes.test.js` — state/prefs/tags/service round-trip, malformed JSON,
   version-1 normalization, and agents 200/503 over the HTTP routes.
 - `panel-smoke.test.js` — evaluates the built bundle, applies it on a fake
@@ -183,8 +185,6 @@ suite; `npm test` here runs only the plugin.
   `store.js`; document the response in this file.
 - **Change the board**: `buildBoard` plus its tests, then the small render
   branch; keep `Earlier` summarized rather than listing everything.
-- The panel is composition; the DSH archive-error mapping in `archiveOne` is
-  the known exception to that split.
 
 ## Review checklist
 
@@ -195,8 +195,7 @@ Before committing a change, answer these:
 - Did a fetch, cache or document write change? It belongs only in
   `src/client/store.js`; respect `writable` and keep the snapshot contract.
 - Did filtering, attention, sections or columns change? Update `derive.js`
-  and its tests; keep `index.jsx` as composition (the archive-error mapping
-  is the known exception).
+  and its tests; keep `index.jsx` as composition.
 - Did a view or grouping change? Update `GROUP_OPTIONS`/`VIEW_OPTIONS` in
   `document.js` and the render branch; keep `viewOf` the only fallback.
 - Did a route change? Update `index.js`, the store method, and the Transport

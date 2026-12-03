@@ -118,6 +118,37 @@ function workspaceIdOf(workspace) {
   return workspace?.workspaceId ?? workspace?.id;
 }
 
+// src/client/session-actions.js
+function isActiveWorkRefusal(error) {
+  return error !== null && typeof error === "object" && error.name === "WorkspaceArchiveError" && error.rpcError?.code === "workspace/session-active";
+}
+function activityDetail(error) {
+  const activity = error?.rpcError?.details?.activity;
+  if (!Array.isArray(activity)) return "";
+  return activity.map((entry) => entry !== null && typeof entry === "object" && typeof entry.kind === "string" ? entry.kind : "").filter(Boolean).join(", ");
+}
+async function archiveSessionWithConfirmation(id, { archiveSession, confirm, t }) {
+  try {
+    await archiveSession(id);
+    return { archived: true };
+  } catch (error) {
+    if (!isActiveWorkRefusal(error)) return { archived: false, error };
+    const detail = activityDetail(error);
+    const message = t("panel.archiveRunning", {
+      detail: detail === "" ? t("panel.runningWork") : detail
+    });
+    if (typeof confirm !== "function" || confirm(message) !== true) {
+      return { archived: false, cancelled: true };
+    }
+    try {
+      await archiveSession(id, { stopActivity: true });
+      return { archived: true };
+    } catch (next) {
+      return { archived: false, error: next };
+    }
+  }
+}
+
 // src/shared/routes.js
 var STATE_PATH = "/session-organizer/state";
 var PREFS_PATH = "/session-organizer/prefs";
@@ -1133,26 +1164,16 @@ function SessionsPanel({
   const archiveOne = async (id) => {
     setActionError(null);
     const wasCurrent = id === currentId;
-    try {
-      await archiveSession(id);
-    } catch (error) {
-      const refusal = error !== null && typeof error === "object" && error.name === "WorkspaceArchiveError" && error.rpcError?.code === "workspace/session-active";
-      if (!refusal) {
-        setActionError(errorText(error));
-        return;
-      }
-      const activity = error.rpcError?.details?.activity;
-      const detail = Array.isArray(activity) ? activity.map((entry) => entry !== null && typeof entry === "object" && typeof entry.kind === "string" ? entry.kind : "").filter(Boolean).join(", ") : "";
-      const confirmed = typeof window !== "undefined" && typeof window.confirm === "function" && window.confirm(t("panel.archiveRunning", { detail: detail === "" ? t("panel.runningWork") : detail }));
-      if (!confirmed) return;
-      try {
-        await archiveSession(id, { stopActivity: true });
-      } catch (next) {
-        setActionError(errorText(next));
-        return;
-      }
+    const result = await archiveSessionWithConfirmation(id, {
+      archiveSession,
+      confirm: (message) => typeof window !== "undefined" && typeof window.confirm === "function" && window.confirm(message),
+      t
+    });
+    if (result.error !== void 0) {
+      setActionError(errorText(result.error));
+      return;
     }
-    if (wasCurrent) selectPanel();
+    if (result.archived && wasCurrent) selectPanel();
   };
   const handlers = {
     onOpen: (id) => {
