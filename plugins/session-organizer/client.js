@@ -225,6 +225,213 @@ function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs = SAVE_
 }
 var store = createOrganizerStore();
 
+// src/client/derive.js
+function text(value) {
+  return typeof value === "string" ? value : "";
+}
+function normalizeSlashes(path) {
+  return path.replace(/\\/g, "/");
+}
+function basename(path) {
+  const parts = normalizeSlashes(path).split("/").filter((part) => part !== "");
+  return parts.length === 0 ? path : parts[parts.length - 1];
+}
+function rowRunning(row) {
+  return row.status?.running === true || row.session.running === true || (row.agents?.running ?? 0) > 0;
+}
+function dayBucket(timestamp, now) {
+  const start = new Date(now);
+  start.setHours(0, 0, 0, 0);
+  const today = start.getTime();
+  if (timestamp >= today) return "today";
+  if (timestamp >= today - 864e5) return "yesterday";
+  if (timestamp >= today - 7 * 864e5) return "week";
+  return "earlier";
+}
+function buildRows({
+  sessions,
+  archived,
+  pinned,
+  workspaceBySession,
+  tags,
+  showArchived,
+  query,
+  filterTag,
+  statuses,
+  agents,
+  now
+}) {
+  const needle = query.trim().toLowerCase();
+  const output = [];
+  let archivedHidden = 0;
+  for (const summary of sessions) {
+    const id = summary.id;
+    const isArchived = archived.has(id);
+    if (isArchived && !showArchived) {
+      archivedHidden += 1;
+      continue;
+    }
+    const workspace = workspaceBySession.get(id) ?? null;
+    const rowTags = tags[id] ?? [];
+    const title = text(summary.title).trim() || text(summary.displayTitle) || id;
+    const cwd = text(summary.cwd);
+    if (needle !== "") {
+      const haystack = `${title} ${cwd} ${workspace === null ? "" : `${workspace.title ?? ""} ${workspace.path ?? ""}`} ${rowTags.join(" ")}`.toLowerCase();
+      if (!haystack.includes(needle)) continue;
+    }
+    if (filterTag !== null && !rowTags.some((tag) => tag.toLowerCase() === filterTag)) continue;
+    output.push({
+      id,
+      session: summary,
+      title,
+      cwd,
+      workspace,
+      tags: rowTags,
+      archived: isArchived,
+      pinned: pinned.has(id),
+      status: statuses.get(id),
+      agents: agents[id] ?? null,
+      now
+    });
+  }
+  output.sort((left, right) => (Number(right.session.updatedAt) || 0) - (Number(left.session.updatedAt) || 0));
+  return { rows: output, archivedHidden };
+}
+function buildTagCounts({ sessions, tags, archived, showArchived, filterTag }) {
+  const map = /* @__PURE__ */ new Map();
+  for (const summary of sessions) {
+    if (archived.has(summary.id) && !showArchived) continue;
+    for (const tag of tags[summary.id] ?? []) {
+      const key = tag.toLowerCase();
+      const entry = map.get(key) ?? { label: tag, count: 0 };
+      entry.count += 1;
+      map.set(key, entry);
+    }
+  }
+  if (filterTag !== null && !map.has(filterTag)) map.set(filterTag, { label: filterTag, count: 0 });
+  return [...map.entries()].sort((left, right) => right[1].count - left[1].count || left[1].label.localeCompare(right[1].label));
+}
+function buildAttention(rows) {
+  const needs = [];
+  const active = [];
+  const pinned = [];
+  const shown = /* @__PURE__ */ new Set();
+  for (const row of rows) {
+    if (row.status?.pendingInteraction !== void 0) {
+      needs.push(row);
+      shown.add(row.id);
+    } else if (rowRunning(row)) {
+      active.push(row);
+      shown.add(row.id);
+    }
+  }
+  for (const row of rows) {
+    if (row.pinned && !shown.has(row.id)) pinned.push(row);
+  }
+  return { needs, active, pinned };
+}
+function buildStream({ rows, focus, groupBy, now, t, workspaceItems }) {
+  const attention = /* @__PURE__ */ new Set();
+  for (const row of [...focus.needs, ...focus.active, ...focus.pinned]) attention.add(row.id);
+  const source = attention.size === 0 ? rows : rows.filter((row) => !attention.has(row.id));
+  const sections = [];
+  const summarize = (sectionRows) => {
+    let pending = 0;
+    let running = 0;
+    for (const row of sectionRows) {
+      if (row.status?.pendingInteraction !== void 0) pending += 1;
+      else if (rowRunning(row)) running += 1;
+    }
+    return { pending, running };
+  };
+  const push = (key, title, path, sectionRows, virtual = false) => {
+    sections.push({ key, title, path, count: sectionRows.length, rows: sectionRows, virtual, ...summarize(sectionRows) });
+  };
+  if (groupBy === "day") {
+    const buckets = { today: [], yesterday: [], week: [], earlier: [] };
+    for (const row of source) buckets[dayBucket(Number(row.session.updatedAt) || 0, now)].push(row);
+    for (const key of ["today", "yesterday", "week", "earlier"]) {
+      if (buckets[key].length === 0) continue;
+      push(`day:${key}`, t(`panel.day.${key}`), "", buckets[key]);
+    }
+    return sections;
+  }
+  if (groupBy === "tag") {
+    const groups = /* @__PURE__ */ new Map();
+    const untagged = [];
+    for (const row of source) {
+      if (row.tags.length === 0) {
+        untagged.push(row);
+        continue;
+      }
+      for (const tag of row.tags) {
+        const key = tag.toLowerCase();
+        const entry = groups.get(key) ?? { label: tag, rows: [] };
+        entry.rows.push(row);
+        groups.set(key, entry);
+      }
+    }
+    const ordered = [...groups.entries()].sort((left, right) => right[1].rows.length - left[1].rows.length || left[1].label.localeCompare(right[1].label));
+    for (const [key, entry] of ordered) push(`tag:${key}`, `#${entry.label}`, "", entry.rows);
+    if (untagged.length > 0) push("tag:untagged", t("panel.untagged"), "", untagged);
+    return sections;
+  }
+  if (groupBy === "workspace") {
+    const byWorkspace = /* @__PURE__ */ new Map();
+    const loose = [];
+    for (const row of source) {
+      const workspace = row.workspace;
+      if (workspace === null || workspace === void 0) {
+        loose.push(row);
+        continue;
+      }
+      const id = workspace.workspaceId ?? workspace.id;
+      const entry = byWorkspace.get(id) ?? { workspace, rows: [] };
+      entry.rows.push(row);
+      byWorkspace.set(id, entry);
+    }
+    const ordered = [...byWorkspace.values()].sort((left, right) => {
+      const leftIndex = (workspaceItems ?? []).findIndex((item) => (item.workspaceId ?? item.id) === (left.workspace.workspaceId ?? left.workspace.id));
+      const rightIndex = (workspaceItems ?? []).findIndex((item) => (item.workspaceId ?? item.id) === (right.workspace.workspaceId ?? right.workspace.id));
+      return leftIndex - rightIndex;
+    });
+    for (const entry of ordered) {
+      const id = entry.workspace.workspaceId ?? entry.workspace.id;
+      push(`workspace:${id}`, String(entry.workspace.title || basename(entry.workspace.path ?? "")), String(entry.workspace.path ?? ""), entry.rows);
+    }
+    if (loose.length > 0) push("workspace:none", t("panel.noWorkspace"), "", loose);
+    return sections;
+  }
+  if (source.length > 0) push("all", t("panel.allSessions"), "", source);
+  return sections;
+}
+function buildBoard({ rows, now, t }) {
+  const needs = [];
+  const active = [];
+  const today = [];
+  const earlier = [];
+  for (const row of rows) {
+    if (row.status?.pendingInteraction !== void 0) needs.push(row);
+    else if (rowRunning(row)) active.push(row);
+    else if (dayBucket(Number(row.session.updatedAt) || 0, now) === "today") today.push(row);
+    else earlier.push(row);
+  }
+  return [
+    { key: "needs", title: t("panel.needs"), tone: "warn", rows: needs },
+    { key: "active", title: t("panel.active"), tone: "ok", rows: active },
+    { key: "today", title: t("panel.day.today"), tone: "idle", rows: today },
+    {
+      key: "earlier",
+      title: t("panel.day.earlier"),
+      tone: void 0,
+      rows: earlier,
+      summary: true,
+      pinned: earlier.filter((row) => row.pinned),
+      rest: earlier.length - earlier.filter((row) => row.pinned).length
+    }
+  ];
+}
+
 // src/client/index.jsx
 var import_jsx_runtime = require("react/jsx-runtime");
 var PANEL_ID = "session-organizer";
@@ -452,18 +659,8 @@ var STYLE = `
 .so-search:focus-visible, .so-button:focus-visible, .so-mini:focus-visible, .so-chevronButton:focus-visible, .so-row:focus-visible, .so-select:focus-visible, .so-tag:focus-visible, .so-tagInput:focus-visible { outline:2px solid var(--dsw-alias-brand-primary); outline-offset:1px; }
 `;
 var viewState = { query: "", scrollTop: 0, filterTag: null };
-function normalizeSlashes(path) {
-  return path.replace(/\\/g, "/");
-}
-function basename(path) {
-  const parts = normalizeSlashes(path).split("/").filter((part) => part !== "");
-  return parts.length === 0 ? path : parts[parts.length - 1];
-}
 function displayPath(path) {
   return normalizeSlashes(path).replace(/^\/(?:Users|home)\/[^/]+/, "~");
-}
-function rowRunning(row) {
-  return row.status?.running === true || row.session.running === true || (row.agents?.running ?? 0) > 0;
 }
 function relativeTime(timestamp, now) {
   const value = Number.isFinite(timestamp) ? timestamp : 0;
@@ -479,15 +676,6 @@ function relativeTime(timestamp, now) {
   const months = Math.round(days / 30);
   if (months < 12) return `${months}mo`;
   return `${Math.round(months / 12)}y`;
-}
-function dayBucket(timestamp, now) {
-  const start = new Date(now);
-  start.setHours(0, 0, 0, 0);
-  const today = start.getTime();
-  if (timestamp >= today) return "today";
-  if (timestamp >= today - 864e5) return "yesterday";
-  if (timestamp >= today - 7 * 864e5) return "week";
-  return "earlier";
 }
 function PanelIcon({ size }) {
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", { width: size, height: size, viewBox: "0 0 36 36", fill: "none", "aria-hidden": "true", children: [
@@ -919,182 +1107,40 @@ function SessionsPanel({
   const showArchived = prefs.archived;
   const collapsed = (0, import_react.useMemo)(() => new Set(prefs.collapsed), [prefs.collapsed]);
   const tagsOf = (sessionId) => tags[sessionId] ?? [];
-  const rows = (0, import_react.useMemo)(() => {
-    const needle = query.trim().toLowerCase();
-    const output = [];
-    let archivedHidden = 0;
-    for (const summary of sessions) {
-      const id = summary.id;
-      const archived = archivedSet.has(id);
-      if (archived && !showArchived) {
-        archivedHidden += 1;
-        continue;
-      }
-      const workspace = workspaceBySession.get(id) ?? null;
-      const rowTags = tags[id] ?? [];
-      const title = text(summary.title).trim() || text(summary.displayTitle) || id;
-      const cwd = text(summary.cwd);
-      if (needle !== "") {
-        const haystack = `${title} ${cwd} ${workspace === null ? "" : `${workspace.title ?? ""} ${workspace.path ?? ""}`} ${rowTags.join(" ")}`.toLowerCase();
-        if (!haystack.includes(needle)) continue;
-      }
-      if (filterTag !== null && !rowTags.some((tag) => tag.toLowerCase() === filterTag)) continue;
-      output.push({
-        id,
-        session: summary,
-        title,
-        cwd,
-        workspace,
-        tags: rowTags,
-        archived,
-        pinned: pinnedSet.has(id),
-        status: statuses.get(id),
-        agents: snapshot.agents[id] ?? null,
-        now
-      });
-    }
-    output.sort((left, right) => (Number(right.session.updatedAt) || 0) - (Number(left.session.updatedAt) || 0));
-    return { rows: output, archivedHidden };
-  }, [sessions, archivedSet, pinnedSet, workspaceBySession, tags, showArchived, query, filterTag, statuses, snapshot.agents, now]);
-  const tagCounts = (0, import_react.useMemo)(() => {
-    const map = /* @__PURE__ */ new Map();
-    for (const summary of sessions) {
-      if (archivedSet.has(summary.id) && !showArchived) continue;
-      for (const tag of tags[summary.id] ?? []) {
-        const key = tag.toLowerCase();
-        const entry = map.get(key) ?? { label: tag, count: 0 };
-        entry.count += 1;
-        map.set(key, entry);
-      }
-    }
-    if (filterTag !== null && !map.has(filterTag)) map.set(filterTag, { label: filterTag, count: 0 });
-    return [...map.entries()].sort((left, right) => right[1].count - left[1].count || left[1].label.localeCompare(right[1].label));
-  }, [sessions, tags, archivedSet, showArchived, filterTag]);
+  const rows = (0, import_react.useMemo)(() => buildRows({
+    sessions,
+    archived: archivedSet,
+    pinned: pinnedSet,
+    workspaceBySession,
+    tags,
+    showArchived,
+    query,
+    filterTag,
+    statuses,
+    agents: snapshot.agents,
+    now
+  }), [sessions, archivedSet, pinnedSet, workspaceBySession, tags, showArchived, query, filterTag, statuses, snapshot.agents, now]);
+  const tagCounts = (0, import_react.useMemo)(() => buildTagCounts({
+    sessions,
+    tags,
+    archived: archivedSet,
+    showArchived,
+    filterTag
+  }), [sessions, tags, archivedSet, showArchived, filterTag]);
   const searching = query.trim() !== "";
-  const focus = (0, import_react.useMemo)(() => {
-    const needs = [];
-    const active = [];
-    const pinned = [];
-    const shown = /* @__PURE__ */ new Set();
-    for (const row of rows.rows) {
-      if (row.status?.pendingInteraction !== void 0) {
-        needs.push(row);
-        shown.add(row.id);
-      } else if (rowRunning(row)) {
-        active.push(row);
-        shown.add(row.id);
-      }
-    }
-    for (const row of rows.rows) {
-      if (row.pinned && !shown.has(row.id)) pinned.push(row);
-    }
-    return { needs, active, pinned };
-  }, [rows]);
-  const attention = (0, import_react.useMemo)(() => {
-    const set = /* @__PURE__ */ new Set();
-    for (const row of [...focus.needs, ...focus.active, ...focus.pinned]) set.add(row.id);
-    return set;
-  }, [focus]);
-  const stream = (0, import_react.useMemo)(() => {
-    const source = attention.size === 0 ? rows.rows : rows.rows.filter((row) => !attention.has(row.id));
-    const sections = [];
-    const summarize = (sectionRows) => {
-      let pending = 0;
-      let running = 0;
-      for (const row of sectionRows) {
-        if (row.status?.pendingInteraction !== void 0) pending += 1;
-        else if (rowRunning(row)) running += 1;
-      }
-      return { pending, running };
-    };
-    const push = (key, title, path, sectionRows, virtual = false) => {
-      sections.push({ key, title, path, count: sectionRows.length, rows: sectionRows, virtual, ...summarize(sectionRows) });
-    };
-    if (groupBy === "day") {
-      const buckets = { today: [], yesterday: [], week: [], earlier: [] };
-      for (const row of source) buckets[dayBucket(Number(row.session.updatedAt) || 0, now)].push(row);
-      for (const key of ["today", "yesterday", "week", "earlier"]) {
-        if (buckets[key].length === 0) continue;
-        push(`day:${key}`, t(`panel.day.${key}`), "", buckets[key]);
-      }
-      return sections;
-    }
-    if (groupBy === "tag") {
-      const groups = /* @__PURE__ */ new Map();
-      const untagged = [];
-      for (const row of source) {
-        if (row.tags.length === 0) {
-          untagged.push(row);
-          continue;
-        }
-        for (const tag of row.tags) {
-          const key = tag.toLowerCase();
-          const entry = groups.get(key) ?? { label: tag, rows: [] };
-          entry.rows.push(row);
-          groups.set(key, entry);
-        }
-      }
-      const ordered = [...groups.entries()].sort((left, right) => right[1].rows.length - left[1].rows.length || left[1].label.localeCompare(right[1].label));
-      for (const [key, entry] of ordered) push(`tag:${key}`, `#${entry.label}`, "", entry.rows);
-      if (untagged.length > 0) push("tag:untagged", t("panel.untagged"), "", untagged);
-      return sections;
-    }
-    if (groupBy === "workspace") {
-      const byWorkspace = /* @__PURE__ */ new Map();
-      const loose = [];
-      for (const row of source) {
-        const workspace = row.workspace;
-        if (workspace === null || workspace === void 0) {
-          loose.push(row);
-          continue;
-        }
-        const id = workspace.workspaceId ?? workspace.id;
-        const entry = byWorkspace.get(id) ?? { workspace, rows: [] };
-        entry.rows.push(row);
-        byWorkspace.set(id, entry);
-      }
-      const ordered = [...byWorkspace.values()].sort((left, right) => {
-        const leftIndex = (workspaceItems ?? []).findIndex((item) => (item.workspaceId ?? item.id) === (left.workspace.workspaceId ?? left.workspace.id));
-        const rightIndex = (workspaceItems ?? []).findIndex((item) => (item.workspaceId ?? item.id) === (right.workspace.workspaceId ?? right.workspace.id));
-        return leftIndex - rightIndex;
-      });
-      for (const entry of ordered) {
-        const id = entry.workspace.workspaceId ?? entry.workspace.id;
-        push(`workspace:${id}`, String(entry.workspace.title || basename(entry.workspace.path ?? "")), String(entry.workspace.path ?? ""), entry.rows);
-      }
-      if (loose.length > 0) push("workspace:none", t("panel.noWorkspace"), "", loose);
-      return sections;
-    }
-    if (source.length > 0) push("all", t("panel.allSessions"), "", source);
-    return sections;
-  }, [rows, groupBy, now, t, workspaceItems, attention]);
-  const boardColumns = (0, import_react.useMemo)(() => {
-    if (view !== "board") return [];
-    const needs = [];
-    const active = [];
-    const today = [];
-    const earlier = [];
-    for (const row of rows.rows) {
-      if (row.status?.pendingInteraction !== void 0) needs.push(row);
-      else if (rowRunning(row)) active.push(row);
-      else if (dayBucket(Number(row.session.updatedAt) || 0, now) === "today") today.push(row);
-      else earlier.push(row);
-    }
-    return [
-      { key: "needs", title: t("panel.needs"), tone: "warn", rows: needs },
-      { key: "active", title: t("panel.active"), tone: "ok", rows: active },
-      { key: "today", title: t("panel.day.today"), tone: "idle", rows: today },
-      {
-        key: "earlier",
-        title: t("panel.day.earlier"),
-        tone: void 0,
-        rows: earlier,
-        summary: true,
-        pinned: earlier.filter((row) => row.pinned),
-        rest: earlier.length - earlier.filter((row) => row.pinned).length
-      }
-    ];
-  }, [rows, view, now, t]);
+  const focus = (0, import_react.useMemo)(() => buildAttention(rows.rows), [rows]);
+  const stream = (0, import_react.useMemo)(() => buildStream({
+    rows: rows.rows,
+    focus,
+    groupBy,
+    now,
+    t,
+    workspaceItems
+  }), [rows, focus, groupBy, now, t, workspaceItems]);
+  const boardColumns = (0, import_react.useMemo)(
+    () => view === "board" ? buildBoard({ rows: rows.rows, now, t }) : [],
+    [rows, view, now, t]
+  );
   const currentId = sessions.find((summary) => (summary.retainedBy?.mainView ?? 0) > 0)?.id;
   const errorText = (error) => error instanceof Error ? error.message : String(error);
   const toggleSection = (key) => {

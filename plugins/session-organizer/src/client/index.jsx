@@ -12,6 +12,15 @@
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { emptyState } from '../shared/document.js';
 import { store } from './store.js';
+import {
+  basename,
+  buildAttention,
+  buildBoard,
+  buildRows,
+  buildStream,
+  buildTagCounts,
+  normalizeSlashes,
+} from './derive.js';
 
 const PANEL_ID = 'session-organizer';
 const NS = 'session-organizer';
@@ -246,26 +255,8 @@ const STYLE = `
 const viewState = { query: '', scrollTop: 0, filterTag: null };
 
 /** @param {string} path @returns {string} */
-function normalizeSlashes(path) {
-  return path.replace(/\\/g, '/');
-}
-
-/** @param {string} path @returns {string} */
-function basename(path) {
-  const parts = normalizeSlashes(path).split('/').filter(part => part !== '');
-  return parts.length === 0 ? path : parts[parts.length - 1];
-}
-
-/** @param {string} path @returns {string} */
 function displayPath(path) {
   return normalizeSlashes(path).replace(/^\/(?:Users|home)\/[^/]+/, '~');
-}
-
-/** Whether a row's own turn or any of its subagents is running. */
-function rowRunning(row) {
-  return row.status?.running === true
-    || row.session.running === true
-    || (row.agents?.running ?? 0) > 0;
 }
 
 /** @param {number} timestamp @param {number} now @returns {string} */
@@ -283,17 +274,6 @@ function relativeTime(timestamp, now) {
   const months = Math.round(days / 30);
   if (months < 12) return `${months}mo`;
   return `${Math.round(months / 12)}y`;
-}
-
-/** @param {number} timestamp @param {number} now @returns {'today'|'yesterday'|'week'|'earlier'} */
-function dayBucket(timestamp, now) {
-  const start = new Date(now);
-  start.setHours(0, 0, 0, 0);
-  const today = start.getTime();
-  if (timestamp >= today) return 'today';
-  if (timestamp >= today - 86_400_000) return 'yesterday';
-  if (timestamp >= today - 7 * 86_400_000) return 'week';
-  return 'earlier';
 }
 
 /** @param {number} size @returns {import('react').ReactNode} */
@@ -652,180 +632,36 @@ function SessionsPanel({
 
   const tagsOf = sessionId => tags[sessionId] ?? [];
 
-  const rows = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    const output = [];
-    let archivedHidden = 0;
-    for (const summary of sessions) {
-      const id = summary.id;
-      const archived = archivedSet.has(id);
-      if (archived && !showArchived) { archivedHidden += 1; continue; }
-      const workspace = workspaceBySession.get(id) ?? null;
-      const rowTags = tags[id] ?? [];
-      const title = text(summary.title).trim() || text(summary.displayTitle) || id;
-      const cwd = text(summary.cwd);
-      if (needle !== '') {
-        const haystack = `${title} ${cwd} ${workspace === null ? '' : `${workspace.title ?? ''} ${workspace.path ?? ''}`} ${rowTags.join(' ')}`.toLowerCase();
-        if (!haystack.includes(needle)) continue;
-      }
-      if (filterTag !== null && !rowTags.some(tag => tag.toLowerCase() === filterTag)) continue;
-      output.push({
-        id,
-        session: summary,
-        title,
-        cwd,
-        workspace,
-        tags: rowTags,
-        archived,
-        pinned: pinnedSet.has(id),
-        status: statuses.get(id),
-        agents: snapshot.agents[id] ?? null,
-        now,
-      });
-    }
-    output.sort((left, right) => (Number(right.session.updatedAt) || 0) - (Number(left.session.updatedAt) || 0));
-    return { rows: output, archivedHidden };
-  }, [sessions, archivedSet, pinnedSet, workspaceBySession, tags, showArchived, query, filterTag, statuses, snapshot.agents, now]);
+  const rows = useMemo(() => buildRows({
+    sessions,
+    archived: archivedSet,
+    pinned: pinnedSet,
+    workspaceBySession,
+    tags,
+    showArchived,
+    query,
+    filterTag,
+    statuses,
+    agents: snapshot.agents,
+    now,
+  }), [sessions, archivedSet, pinnedSet, workspaceBySession, tags, showArchived, query, filterTag, statuses, snapshot.agents, now]);
 
-  const tagCounts = useMemo(() => {
-    const map = new Map();
-    for (const summary of sessions) {
-      if (archivedSet.has(summary.id) && !showArchived) continue;
-      for (const tag of tags[summary.id] ?? []) {
-        const key = tag.toLowerCase();
-        const entry = map.get(key) ?? { label: tag, count: 0 };
-        entry.count += 1;
-        map.set(key, entry);
-      }
-    }
-    if (filterTag !== null && !map.has(filterTag)) map.set(filterTag, { label: filterTag, count: 0 });
-    return [...map.entries()]
-      .sort((left, right) => right[1].count - left[1].count || left[1].label.localeCompare(right[1].label));
-  }, [sessions, tags, archivedSet, showArchived, filterTag]);
+  const tagCounts = useMemo(() => buildTagCounts({
+    sessions, tags, archived: archivedSet, showArchived, filterTag,
+  }), [sessions, tags, archivedSet, showArchived, filterTag]);
 
   const searching = query.trim() !== '';
 
-  const focus = useMemo(() => {
-    const needs = [];
-    const active = [];
-    const pinned = [];
-    const shown = new Set();
-    for (const row of rows.rows) {
-      if (row.status?.pendingInteraction !== undefined) { needs.push(row); shown.add(row.id); }
-      else if (rowRunning(row)) { active.push(row); shown.add(row.id); }
-    }
-    for (const row of rows.rows) {
-      if (row.pinned && !shown.has(row.id)) pinned.push(row);
-    }
-    return { needs, active, pinned };
-  }, [rows]);
+  const focus = useMemo(() => buildAttention(rows.rows), [rows]);
 
-  const attention = useMemo(() => {
-    const set = new Set();
-    for (const row of [...focus.needs, ...focus.active, ...focus.pinned]) set.add(row.id);
-    return set;
-  }, [focus]);
+  const stream = useMemo(() => buildStream({
+    rows: rows.rows, focus, groupBy, now, t, workspaceItems,
+  }), [rows, focus, groupBy, now, t, workspaceItems]);
 
-  const stream = useMemo(() => {
-    const source = attention.size === 0 ? rows.rows : rows.rows.filter(row => !attention.has(row.id));
-    const sections = [];
-    const summarize = (sectionRows) => {
-      let pending = 0;
-      let running = 0;
-      for (const row of sectionRows) {
-        if (row.status?.pendingInteraction !== undefined) pending += 1;
-        else if (rowRunning(row)) running += 1;
-      }
-      return { pending, running };
-    };
-    const push = (key, title, path, sectionRows, virtual = false) => {
-      sections.push({ key, title, path, count: sectionRows.length, rows: sectionRows, virtual, ...summarize(sectionRows) });
-    };
-
-    if (groupBy === 'day') {
-      const buckets = { today: [], yesterday: [], week: [], earlier: [] };
-      for (const row of source) buckets[dayBucket(Number(row.session.updatedAt) || 0, now)].push(row);
-      for (const key of ['today', 'yesterday', 'week', 'earlier']) {
-        if (buckets[key].length === 0) continue;
-        push(`day:${key}`, t(`panel.day.${key}`), '', buckets[key]);
-      }
-      return sections;
-    }
-
-    if (groupBy === 'tag') {
-      const groups = new Map();
-      const untagged = [];
-      for (const row of source) {
-        if (row.tags.length === 0) { untagged.push(row); continue; }
-        for (const tag of row.tags) {
-          const key = tag.toLowerCase();
-          const entry = groups.get(key) ?? { label: tag, rows: [] };
-          entry.rows.push(row);
-          groups.set(key, entry);
-        }
-      }
-      const ordered = [...groups.entries()].sort((left, right) =>
-        right[1].rows.length - left[1].rows.length || left[1].label.localeCompare(right[1].label));
-      for (const [key, entry] of ordered) push(`tag:${key}`, `#${entry.label}`, '', entry.rows);
-      if (untagged.length > 0) push('tag:untagged', t('panel.untagged'), '', untagged);
-      return sections;
-    }
-
-    if (groupBy === 'workspace') {
-      const byWorkspace = new Map();
-      const loose = [];
-      for (const row of source) {
-        const workspace = row.workspace;
-        if (workspace === null || workspace === undefined) { loose.push(row); continue; }
-        const id = workspace.workspaceId ?? workspace.id;
-        const entry = byWorkspace.get(id) ?? { workspace, rows: [] };
-        entry.rows.push(row);
-        byWorkspace.set(id, entry);
-      }
-      const ordered = [...byWorkspace.values()].sort((left, right) => {
-        const leftIndex = (workspaceItems ?? []).findIndex(item => (item.workspaceId ?? item.id) === (left.workspace.workspaceId ?? left.workspace.id));
-        const rightIndex = (workspaceItems ?? []).findIndex(item => (item.workspaceId ?? item.id) === (right.workspace.workspaceId ?? right.workspace.id));
-        return leftIndex - rightIndex;
-      });
-      for (const entry of ordered) {
-        const id = entry.workspace.workspaceId ?? entry.workspace.id;
-        push(`workspace:${id}`, String(entry.workspace.title || basename(entry.workspace.path ?? '')), String(entry.workspace.path ?? ''), entry.rows);
-      }
-      if (loose.length > 0) push('workspace:none', t('panel.noWorkspace'), '', loose);
-      return sections;
-    }
-
-    if (source.length > 0) push('all', t('panel.allSessions'), '', source);
-    return sections;
-  }, [rows, groupBy, now, t, workspaceItems, attention]);
-
-  const boardColumns = useMemo(() => {
-    if (view !== 'board') return [];
-    const needs = [];
-    const active = [];
-    const today = [];
-    const earlier = [];
-    for (const row of rows.rows) {
-      if (row.status?.pendingInteraction !== undefined) needs.push(row);
-      else if (rowRunning(row)) active.push(row);
-      else if (dayBucket(Number(row.session.updatedAt) || 0, now) === 'today') today.push(row);
-      else earlier.push(row);
-    }
-    return [
-      { key: 'needs', title: t('panel.needs'), tone: 'warn', rows: needs },
-      { key: 'active', title: t('panel.active'), tone: 'ok', rows: active },
-      { key: 'today', title: t('panel.day.today'), tone: 'idle', rows: today },
-      {
-        key: 'earlier',
-        title: t('panel.day.earlier'),
-        tone: undefined,
-        rows: earlier,
-        summary: true,
-        pinned: earlier.filter(row => row.pinned),
-        rest: earlier.length - earlier.filter(row => row.pinned).length,
-      },
-    ];
-  }, [rows, view, now, t]);
+  const boardColumns = useMemo(
+    () => (view === 'board' ? buildBoard({ rows: rows.rows, now, t }) : []),
+    [rows, view, now, t],
+  );
 
   const currentId = sessions.find(summary => (summary.retainedBy?.mainView ?? 0) > 0)?.id;
   const errorText = error => (error instanceof Error ? error.message : String(error));

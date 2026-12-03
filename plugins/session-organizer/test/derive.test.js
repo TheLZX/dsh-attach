@@ -1,0 +1,200 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import {
+  buildAttention,
+  buildBoard,
+  buildRows,
+  buildStream,
+  buildTagCounts,
+  dayBucket,
+  rowRunning,
+} from '../src/client/derive.js';
+
+const NOW = new Date(2026, 11, 3, 12, 0, 0).getTime();
+const DAY = 86_400_000;
+const t = key => key;
+
+function session(id, overrides = {}) {
+  return {
+    id,
+    title: `Title ${id}`,
+    displayTitle: `Display ${id}`,
+    cwd: '/work/alpha',
+    updatedAt: NOW,
+    ...overrides,
+  };
+}
+
+function baseInput(overrides = {}) {
+  return {
+    archived: new Set(),
+    pinned: new Set(),
+    workspaceBySession: new Map(),
+    tags: {},
+    showArchived: false,
+    query: '',
+    filterTag: null,
+    statuses: new Map(),
+    agents: {},
+    now: NOW,
+    ...overrides,
+  };
+}
+
+function rowsOf(sessions, overrides = {}) {
+  return buildRows(baseInput({ sessions, ...overrides })).rows;
+}
+
+test('rowRunning counts the own turn and running subagents', () => {
+  const idle = { status: undefined, session: { running: false }, agents: null };
+  assert.equal(rowRunning(idle), false);
+  assert.equal(rowRunning({ ...idle, status: { running: true } }), true);
+  assert.equal(rowRunning({ ...idle, session: { running: true } }), true);
+  assert.equal(rowRunning({ ...idle, agents: { total: 3, running: 1 } }), true);
+});
+
+test('dayBucket splits at local midnight', () => {
+  assert.equal(dayBucket(NOW, NOW), 'today');
+  assert.equal(dayBucket(NOW - DAY, NOW), 'yesterday');
+  assert.equal(dayBucket(NOW - 3 * DAY, NOW), 'week');
+  assert.equal(dayBucket(NOW - 10 * DAY, NOW), 'earlier');
+});
+
+test('buildRows filters archive, query and tag, then sorts newest first', () => {
+  const sessions = [
+    session('old', { updatedAt: NOW - 3 * DAY }),
+    session('new', { updatedAt: NOW }),
+    session('archived', { updatedAt: NOW - DAY }),
+    session('hidden', { updatedAt: NOW - 2 * DAY }),
+  ];
+  const result = buildRows(baseInput({
+    sessions,
+    archived: new Set(['archived']),
+    tags: { new: ['Review'] },
+    query: 'review',
+    filterTag: 'review',
+    agents: { new: { total: 1, running: 1 } },
+  }));
+  assert.deepEqual(result.rows.map(row => row.id), ['new']);
+  assert.equal(result.archivedHidden, 1);
+  assert.deepEqual(result.rows[0].tags, ['Review']);
+  assert.deepEqual(result.rows[0].agents, { total: 1, running: 1 });
+
+  const shown = buildRows(baseInput({ sessions, archived: new Set(['archived']), showArchived: true }));
+  assert.deepEqual(shown.rows.map(row => row.id), ['new', 'archived', 'hidden', 'old']);
+  assert.equal(shown.archivedHidden, 0);
+});
+
+test('buildRows matches workspace titles and paths in the query', () => {
+  const workspace = { id: 'w1', title: 'Alpha WS', path: '/work/alpha' };
+  const sessions = [session('one', { title: '', displayTitle: '' })];
+  const byWorkspace = new Map([['one', workspace]]);
+  assert.equal(rowsOf(sessions, { workspaceBySession: byWorkspace, query: 'alpha ws' }).length, 1);
+  assert.equal(rowsOf(sessions, { workspaceBySession: byWorkspace, query: '/work/alpha' }).length, 1);
+  assert.equal(rowsOf(sessions, { workspaceBySession: byWorkspace, query: 'missing' }).length, 0);
+});
+
+test('buildTagCounts counts visible Sessions and keeps a zero-count selection', () => {
+  const sessions = [session('a'), session('b'), session('c')];
+  const counts = buildTagCounts({
+    sessions,
+    tags: { a: ['Review', 'bug'], b: ['review'], c: ['bug'] },
+    archived: new Set(['b']),
+    showArchived: false,
+    filterTag: 'needs-review',
+  });
+  assert.deepEqual(counts, [
+    ['bug', { label: 'bug', count: 2 }],
+    ['review', { label: 'Review', count: 1 }],
+    ['needs-review', { label: 'needs-review', count: 0 }],
+  ]);
+});
+
+test('buildAttention puts pending before running and does not repeat pinned rows', () => {
+  const statuses = new Map([
+    ['needs', { pendingInteraction: {} }],
+    ['running', { running: true }],
+    ['agent', {}],
+  ]);
+  const rows = rowsOf([session('needs'), session('running'), session('agent'), session('pinned')], {
+    statuses,
+    agents: { agent: { total: 2, running: 1 } },
+    pinned: new Set(['needs', 'pinned']),
+  });
+  const focus = buildAttention(rows);
+  assert.deepEqual(focus.needs.map(row => row.id), ['needs']);
+  assert.deepEqual(focus.active.map(row => row.id).sort(), ['agent', 'running']);
+  assert.deepEqual(focus.pinned.map(row => row.id), ['pinned']);
+});
+
+test('buildBoard partitions rows and summarizes Earlier', () => {
+  const statuses = new Map([
+    ['needs', { pendingInteraction: {} }],
+    ['running', { running: true }],
+    ['agent', {}],
+  ]);
+  const sessions = [
+    session('needs'), session('running'), session('agent'),
+    session('today'), session('old', { updatedAt: NOW - 12 * DAY }), session('oldPinned', { updatedAt: NOW - 10 * DAY }),
+  ];
+  const rows = rowsOf(sessions, {
+    statuses,
+    agents: { agent: { total: 1, running: 1 } },
+    pinned: new Set(['oldPinned']),
+  });
+  const board = buildBoard({ rows, now: NOW, t });
+  const byKey = Object.fromEntries(board.map(column => [column.key, column]));
+  assert.deepEqual(byKey.needs.rows.map(row => row.id), ['needs']);
+  assert.deepEqual(byKey.active.rows.map(row => row.id).sort(), ['agent', 'running']);
+  assert.deepEqual(byKey.today.rows.map(row => row.id), ['today']);
+  assert.deepEqual(byKey.earlier.rows.map(row => row.id), ['oldPinned', 'old']);
+  assert.deepEqual(byKey.earlier.pinned.map(row => row.id), ['oldPinned']);
+  assert.equal(byKey.earlier.rest, 1);
+});
+
+test('buildStream hides attention rows and groups the rest by day', () => {
+  const statuses = new Map([['needs', { pendingInteraction: {} }]]);
+  const rows = rowsOf([
+    session('needs'),
+    session('today'),
+    session('yesterday', { updatedAt: NOW - DAY }),
+    session('older', { updatedAt: NOW - 10 * DAY }),
+  ], { statuses });
+  const focus = buildAttention(rows);
+  const sections = buildStream({ rows, focus, groupBy: 'day', now: NOW, t, workspaceItems: [] });
+  assert.deepEqual(sections.map(section => section.key), ['day:today', 'day:yesterday', 'day:earlier']);
+  assert.deepEqual(sections.flatMap(section => section.rows.map(row => row.id)).sort(), ['older', 'today', 'yesterday']);
+});
+
+test('buildStream duplicates multi-tag rows and keeps untagged last', () => {
+  const rows = rowsOf([session('both'), session('none')], { tags: { both: ['a', 'b'] } });
+  const sections = buildStream({ rows, focus: buildAttention(rows), groupBy: 'tag', now: NOW, t, workspaceItems: [] });
+  assert.deepEqual(sections.map(section => section.key), ['tag:a', 'tag:b', 'tag:untagged']);
+  assert.equal(sections[0].rows[0].id, 'both');
+  assert.equal(sections[1].rows[0].id, 'both');
+  assert.equal(sections[2].rows[0].id, 'none');
+});
+
+test('buildStream groups by workspace order and falls back to no workspace', () => {
+  const first = { id: 'w1', title: 'First', path: '/ws/first' };
+  const second = { id: 'w2', title: '', path: '/ws/second' };
+  const byWorkspace = new Map([['a', first], ['b', second]]);
+  const rows = rowsOf([session('a'), session('b'), session('c')], { workspaceBySession: byWorkspace });
+  const sections = buildStream({
+    rows, focus: buildAttention(rows), groupBy: 'workspace', now: NOW, t,
+    workspaceItems: [first, second],
+  });
+  assert.deepEqual(sections.map(section => section.key), ['workspace:w1', 'workspace:w2', 'workspace:none']);
+  assert.equal(sections[1].title, 'second');
+  assert.equal(sections[1].path, '/ws/second');
+  assert.deepEqual(sections[2].rows.map(row => row.id), ['c']);
+});
+
+test('buildStream with no grouping returns one flat section', () => {
+  const rows = rowsOf([session('a'), session('b')]);
+  const sections = buildStream({ rows, focus: buildAttention(rows), groupBy: 'none', now: NOW, t, workspaceItems: [] });
+  assert.equal(sections.length, 1);
+  assert.equal(sections[0].key, 'all');
+  assert.deepEqual(sections[0].rows.map(row => row.id), ['a', 'b']);
+});
