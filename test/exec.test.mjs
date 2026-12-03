@@ -196,6 +196,35 @@ test('warns instead of failing when the Host predates the tag route', async () =
   assert.ok(warnings.some((line) => line.includes('does not support session tags')));
 });
 
+test('does not warn when a resumed Session already has other tags', async () => {
+  const warnings = [];
+  const client = fakeClient({
+    sessionId: 'resumed',
+    items: [{ sessionId: 'resumed', running: false }],
+    onPrompt: (fake) => {
+      frame(fake, 'resumed', 'turn/start', { turn: 1 });
+      assistant(fake, 'resumed', 'done');
+      finish(fake, 'resumed');
+    },
+  });
+  const original = client.request;
+  client.request = async (method, params = {}) => {
+    if (method !== 'session.tags') return original(method, params);
+    client.requests.push({ method, params });
+    return { supported: true, sessionId: params.sessionId, tags: ['existing', 'new'] };
+  };
+  const result = await runExec(client, {
+    sessionId: 'resumed',
+    prompt: 'work',
+    tags: ['new'],
+    warn: line => warnings.push(line),
+  });
+  assert.equal(result.ok, true);
+  const tagCall = client.requests.find((entry) => entry.method === 'session.tags');
+  assert.deepEqual(tagCall?.params, { sessionId: 'resumed', add: ['new'] });
+  assert.equal(warnings.some((line) => line.includes('normalized')), false);
+});
+
 test('warns when the Host normalizes tag names', async () => {
   const warnings = [];
   const client = fakeClient({
