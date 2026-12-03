@@ -10,7 +10,7 @@
  * and tags live in `~/.dsh/session-organizer/state.json`.
  */
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { emptyState, tagKey } from '../shared/document.js';
+import { VIEW_OPTIONS, emptyState, tagKey, viewOf } from '../shared/document.js';
 import { isSubagentSession } from '../shared/session.js';
 import { store } from './store.js';
 import STYLE from './styles.css';
@@ -539,7 +539,7 @@ function SessionsPanel({
   const tags = state.tags;
   const prefs = state.prefs;
   const groupBy = prefs.groupBy;
-  const view = prefs.view === 'list' ? 'list' : 'board';
+  const view = viewOf(prefs);
   const showArchived = prefs.archived;
   const collapsed = useMemo(() => new Set(prefs.collapsed), [prefs.collapsed]);
 
@@ -771,24 +771,20 @@ function SessionsPanel({
         </div>
         <div className="so-viewRow">
           <div className="so-segment" role="group" aria-label={t('panel.view')}>
-            {[
-              ['board', t('panel.view.board')],
-              ['day', t('panel.group.day')],
-              ['tag', t('panel.group.tag')],
-              ['workspace', t('panel.group.workspace')],
-              ['none', t('panel.group.none')],
-            ].map(([value, label]) => {
-              const active = value === 'board' ? view === 'board' : view !== 'board' && groupBy === value;
+            {VIEW_OPTIONS.map((option) => {
+              const active = option.kind === 'board'
+                ? view === 'board'
+                : view === 'list' && groupBy === option.groupBy;
               return (
-                <button key={value} type="button"
+                <button key={option.kind === 'board' ? 'board' : option.groupBy} type="button"
                   className={`so-segmentButton${active ? ' active' : ''}`}
                   aria-pressed={active}
                   disabled={readOnly}
                   onClick={() => {
-                    if (value === 'board') updatePrefs({ view: 'board' });
-                    else updatePrefs({ view: 'list', groupBy: value });
+                    if (option.kind === 'board') updatePrefs({ view: 'board' });
+                    else updatePrefs({ view: 'list', groupBy: option.groupBy });
                   }}>
-                  {label}
+                  {t(option.labelKey)}
                 </button>
               );
             })}

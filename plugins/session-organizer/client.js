@@ -37,7 +37,24 @@ function tagKey(value) {
 }
 var MAX_TAG_LENGTH = 32;
 var MAX_TAGS_PER_SESSION = 12;
-var GROUP_BY = ["day", "tag", "workspace", "none"];
+var GROUP_OPTIONS = Object.freeze([
+  Object.freeze({ value: "day", labelKey: "panel.group.day" }),
+  Object.freeze({ value: "tag", labelKey: "panel.group.tag" }),
+  Object.freeze({ value: "workspace", labelKey: "panel.group.workspace" }),
+  Object.freeze({ value: "none", labelKey: "panel.group.none" })
+]);
+var GROUP_BY = GROUP_OPTIONS.map((option) => option.value);
+var VIEW_OPTIONS = Object.freeze([
+  Object.freeze({ kind: "board", labelKey: "panel.view.board" }),
+  ...GROUP_OPTIONS.map((option) => Object.freeze({
+    kind: "list",
+    groupBy: option.value,
+    labelKey: option.labelKey
+  }))
+]);
+function viewOf(prefs) {
+  return isObject(prefs) && prefs.view === "list" ? "list" : "board";
+}
 var DEFAULT_COLLAPSED = ["day:earlier"];
 function isObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -61,7 +78,7 @@ function normalizePrefs(value, resetCollapsed = false) {
   const prefs = isObject(value) ? value : {};
   const groupBy = typeof prefs.groupBy === "string" && GROUP_BY.includes(prefs.groupBy) ? prefs.groupBy : "day";
   const collapsed = resetCollapsed ? [...DEFAULT_COLLAPSED] : Array.isArray(prefs.collapsed) ? prefs.collapsed.filter((key) => typeof key === "string" && key !== "").slice(0, 100) : [...DEFAULT_COLLAPSED];
-  const view = prefs.view === "list" ? "list" : "board";
+  const view = viewOf(prefs);
   return { archived: prefs.archived === true, groupBy, collapsed, view };
 }
 function isLegacyState(value) {
@@ -1039,7 +1056,7 @@ function SessionsPanel({
   const tags = state.tags;
   const prefs = state.prefs;
   const groupBy = prefs.groupBy;
-  const view = prefs.view === "list" ? "list" : "board";
+  const view = viewOf(prefs);
   const showArchived = prefs.archived;
   const collapsed = (0, import_react.useMemo)(() => new Set(prefs.collapsed), [prefs.collapsed]);
   const tagsOf = (sessionId) => tags[sessionId] ?? [];
@@ -1273,14 +1290,8 @@ function SessionsPanel({
         ] })
       ] }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "so-viewRow", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "so-segment", role: "group", "aria-label": t("panel.view"), children: [
-          ["board", t("panel.view.board")],
-          ["day", t("panel.group.day")],
-          ["tag", t("panel.group.tag")],
-          ["workspace", t("panel.group.workspace")],
-          ["none", t("panel.group.none")]
-        ].map(([value, label]) => {
-          const active = value === "board" ? view === "board" : view !== "board" && groupBy === value;
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "so-segment", role: "group", "aria-label": t("panel.view"), children: VIEW_OPTIONS.map((option) => {
+          const active = option.kind === "board" ? view === "board" : view === "list" && groupBy === option.groupBy;
           return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
             "button",
             {
@@ -1289,12 +1300,12 @@ function SessionsPanel({
               "aria-pressed": active,
               disabled: readOnly,
               onClick: () => {
-                if (value === "board") updatePrefs({ view: "board" });
-                else updatePrefs({ view: "list", groupBy: value });
+                if (option.kind === "board") updatePrefs({ view: "board" });
+                else updatePrefs({ view: "list", groupBy: option.groupBy });
               },
-              children: label
+              children: t(option.labelKey)
             },
-            value
+            option.kind === "board" ? "board" : option.groupBy
           );
         }) }),
         tagCounts.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "so-hint", children: t("panel.tipTagsShort") }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "so-tagFilter", children: [

@@ -116,6 +116,10 @@ edit in flight.
 
 ## View model
 
+The switcher is generated from `VIEW_OPTIONS` in `src/shared/document.js`
+(the board plus one entry per `GROUP_OPTIONS`); `viewOf(prefs)` is the only
+board/list fallback.
+
 - **Filter**: one tag at a time, matched case-insensitively. Clicking the
   selected chip (in the tag bar or on a card/row) clears it. A single tag
   keeps the result predictable; multi-tag AND is intentionally not offered.
@@ -171,9 +175,9 @@ suite; `npm test` here runs only the plugin.
 
 ## Changing the panel
 
-- **Add a grouping/view**: add the derivation in `derive.js` with tests, then
-  the switcher entry and rendering in `index.jsx`; `GROUP_BY` and prefs
-  normalization live in `document.js`.
+- **Add a grouping/view**: add the option to `GROUP_OPTIONS`/`VIEW_OPTIONS`
+  and prefs normalization in `document.js`, the derivation in `derive.js` with
+  tests, then the render branch in `index.jsx`; keep `viewOf` the only default.
 - **Add or change a tag rule**: edit `document.js` only; both halves follow.
 - **Add a route**: add it in `index.js` and the corresponding method in
   `store.js`; document the response in this file.
@@ -193,6 +197,8 @@ Before committing a change, answer these:
 - Did filtering, attention, sections or columns change? Update `derive.js`
   and its tests; keep `index.jsx` as composition (the archive-error mapping
   is the known exception).
+- Did a view or grouping change? Update `GROUP_OPTIONS`/`VIEW_OPTIONS` in
+  `document.js` and the render branch; keep `viewOf` the only fallback.
 - Did a route change? Update `index.js`, the store method, and the Transport
   table in this file.
 - Did subagent counting change? It belongs in `src/host/agents.js`, not

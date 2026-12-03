@@ -23,8 +23,35 @@ export const MAX_TAG_LENGTH = 32;
 /** Distinct tags kept per Session. */
 export const MAX_TAGS_PER_SESSION = 12;
 
-/** Supported list-view groupings. */
-export const GROUP_BY = ['day', 'tag', 'workspace', 'none'];
+/** Supported list-view groupings, in switcher order. */
+export const GROUP_OPTIONS = Object.freeze([
+  Object.freeze({ value: 'day', labelKey: 'panel.group.day' }),
+  Object.freeze({ value: 'tag', labelKey: 'panel.group.tag' }),
+  Object.freeze({ value: 'workspace', labelKey: 'panel.group.workspace' }),
+  Object.freeze({ value: 'none', labelKey: 'panel.group.none' }),
+]);
+
+export const GROUP_BY = GROUP_OPTIONS.map(option => option.value);
+
+/** Board first, then one list entry per grouping. */
+export const VIEW_OPTIONS = Object.freeze([
+  Object.freeze({ kind: 'board', labelKey: 'panel.view.board' }),
+  ...GROUP_OPTIONS.map(option => Object.freeze({
+    kind: 'list',
+    groupBy: option.value,
+    labelKey: option.labelKey,
+  })),
+]);
+
+/**
+ * The panel's view mode for a preferences object; one place decides that an
+ * unknown or missing value falls back to the board.
+ * @param {unknown} prefs
+ * @returns {'board' | 'list'}
+ */
+export function viewOf(prefs) {
+  return isObject(prefs) && prefs.view === 'list' ? 'list' : 'board';
+}
 
 /** The collapse keys a fresh document starts with. */
 export const DEFAULT_COLLAPSED = ['day:earlier'];
@@ -82,7 +109,7 @@ export function normalizePrefs(value, resetCollapsed = false) {
     : Array.isArray(prefs.collapsed)
       ? prefs.collapsed.filter(key => typeof key === 'string' && key !== '').slice(0, 100)
       : [...DEFAULT_COLLAPSED];
-  const view = prefs.view === 'list' ? 'list' : 'board';
+  const view = viewOf(prefs);
   return { archived: prefs.archived === true, groupBy, collapsed, view };
 }
 

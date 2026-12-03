@@ -3,6 +3,8 @@ import test from 'node:test';
 
 import {
   DEFAULT_COLLAPSED,
+  GROUP_BY,
+  GROUP_OPTIONS,
   MAX_TAG_LENGTH,
   MAX_TAGS_PER_SESSION,
   emptyState,
@@ -12,6 +14,8 @@ import {
   normalizeState,
   normalizeTag,
   tagKey,
+  VIEW_OPTIONS,
+  viewOf,
 } from '../src/shared/document.js';
 
 test('normalizeTag trims, strips hashes, joins whitespace and bounds length', () => {
@@ -115,4 +119,13 @@ test('tagKey lowercases without normalizing', () => {
   assert.equal(tagKey('Review'), 'review');
   assert.equal(tagKey('#A B'), '#a b');
   assert.equal(tagKey(undefined), '');
+});
+
+test('the view registry is the single source for switcher entries', () => {
+  assert.deepEqual(GROUP_BY, GROUP_OPTIONS.map(option => option.value));
+  assert.deepEqual(VIEW_OPTIONS.map(option => option.kind), ['board', 'list', 'list', 'list', 'list']);
+  assert.deepEqual(VIEW_OPTIONS.slice(1).map(option => option.groupBy), GROUP_BY);
+  assert.equal(viewOf({ view: 'list' }), 'list');
+  assert.equal(viewOf({ view: 'bogus' }), 'board');
+  assert.equal(viewOf(undefined), 'board');
 });
