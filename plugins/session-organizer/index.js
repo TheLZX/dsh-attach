@@ -20,12 +20,15 @@ import { dirname, join } from 'node:path';
 import { createSubagentCounts } from './src/host/agents.js';
 import { AGENTS_PATH, PREFS_PATH, STATE_PATH, TAGS_PATH } from './src/shared/routes.js';
 import {
+  MAX_TAGS_PER_SESSION,
   emptyState,
   isLegacyState,
   isObject,
   mergeTags,
   normalizePrefs,
   normalizeState,
+  normalizeTag,
+  tagKey,
 } from './src/shared/document.js';
 
 /** Stable Cordis plugin name. */
@@ -67,6 +70,9 @@ async function readDocument() {
   try {
     raw = JSON.parse(text);
   } catch {
+    // Keep the unreadable file instead of silently overwriting it on the next
+    // write; the caller starts from an empty document.
+    await rename(file, `${file}.bad-${Date.now()}`);
     return { state: emptyState(), migrated: false };
   }
   const migrated = isLegacyState(raw);
@@ -119,11 +125,31 @@ function applyTags(request) {
     const next = Array.isArray(request.set)
       ? mergeTags([], request.set, [])
       : mergeTags(existing, request.add, request.remove);
+
+    const removed = new Set((Array.isArray(request.remove) ? request.remove : [])
+      .map(tag => tagKey(normalizeTag(tag)))
+      .filter(Boolean));
+    const base = Array.isArray(request.set)
+      ? []
+      : existing.filter(tag => !removed.has(tagKey(tag)));
+    const baseKeys = new Set(base.map(tag => tagKey(tag)));
+    const additions = new Set();
+    for (const raw of Array.isArray(request.set)
+      ? request.set
+      : (Array.isArray(request.add) ? request.add : [])) {
+      const key = tagKey(normalizeTag(raw));
+      if (key !== '' && !baseKeys.has(key)) additions.add(key);
+    }
+    const intended = base.length + additions.size;
+    const dropped = next.length >= MAX_TAGS_PER_SESSION
+      ? Math.max(0, intended - next.length)
+      : 0;
+
     const tags = { ...state.tags };
     if (next.length === 0) delete tags[sessionId];
     else tags[sessionId] = next;
     await writeState({ ...state, tags, updatedAt: Date.now() });
-    return next;
+    return { tags: next, dropped };
   });
 }
 
@@ -271,8 +297,8 @@ export function apply(ctx) {
             return;
           }
           const sessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : body.sessionId;
-          const tags = await applyTags({ ...body, sessionId });
-          sendJson(response, 200, { sessionId, tags });
+          const result = await applyTags({ ...body, sessionId });
+          sendJson(response, 200, { sessionId, tags: result.tags, dropped: result.dropped });
         } catch (error) {
           const status = typeof error?.statusCode === 'number' ? error.statusCode : 500;
           sendJson(response, status, { code: 'tags-failed', message: error instanceof Error ? error.message : String(error) });
@@ -289,15 +315,15 @@ export function apply(ctx) {
     },
     /** @param {string} sessionId @param {string[]} tags @returns {Promise<string[]>} */
     add(sessionId, tags) {
-      return applyTags({ sessionId, add: tags });
+      return applyTags({ sessionId, add: tags }).then(result => result.tags);
     },
     /** @param {string} sessionId @param {string[]} tags @returns {Promise<string[]>} */
     remove(sessionId, tags) {
-      return applyTags({ sessionId, remove: tags });
+      return applyTags({ sessionId, remove: tags }).then(result => result.tags);
     },
     /** @param {string} sessionId @param {string[]} tags @returns {Promise<string[]>} */
     set(sessionId, tags) {
-      return applyTags({ sessionId, set: tags });
+      return applyTags({ sessionId, set: tags }).then(result => result.tags);
     },
   };
   ctx.effect(() => {

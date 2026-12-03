@@ -54,7 +54,9 @@ definition the Host and the Client share:
 
 Writes are atomic (`writeFile` to a sibling, then `rename`) and serialized
 within one Host process so two concurrent tag operations cannot drop one
-another. The Host owns the file; the
+another. An unreadable JSON file is renamed to
+`state.json.bad-<timestamp>` before a fresh document is used, so a corrupt
+file is never silently overwritten. The Host owns the file; the
 Client never computes a document to write, except for the debounced prefs
 snapshot it already holds.
 
@@ -102,7 +104,7 @@ the same constants.
 | --- | --- | --- | --- |
 | `/state` | GET | — | `{ state, migrated }` |
 | `/prefs` | PUT | `{ prefs }` | `{ state }` |
-| `/tags` | POST | `{ sessionId, add? , remove? , set? }` | `{ sessionId, tags }` |
+| `/tags` | POST | `{ sessionId, add? , remove? , set? }` | `{ sessionId, tags, dropped }` |
 | `/agents` | GET | — | `{ counts }` or `503 { code: "agents-failed" }` |
 
 `/agents` delegates to `src/host/agents.js`: it walks subagent
@@ -111,7 +113,8 @@ The panel polls it every 15 seconds and on window focus. A cache miss that
 cannot read the controller or the list is a 503, so the panel keeps the counts
 already on screen; a cache hit may still return the last successful counts.
 
-The Store treats `/tags`' response as authoritative for that session and
+`dropped` counts additions refused by the 12-tag cap. The Store treats
+`/tags`' response as authoritative for that session and
 `/state` refreshes as tag-only, so a refresh cannot overwrite a preference
 edit in flight.
 
@@ -163,7 +166,8 @@ is the only automatic tag.
 - `session.test.js` — subagent-row and workspace-identity predicates.
 - `session-actions.test.js` — archive refusal, confirmation and the stopActivity retry.
 - `host-routes.test.js` — state/prefs/tags/service round-trip, malformed JSON,
-  version-1 normalization, and agents 200/503 over the HTTP routes.
+  version-1 normalization, a dropped 13th tag, corrupt-file backup, and
+  agents 200/503 over the HTTP routes.
 - `panel-smoke.test.js` — evaluates the built bundle, applies it on a fake
   context, and renders a board card, a tagged agent-running row, and the
   read-only controls.

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -132,6 +132,32 @@ test('version-1 state is normalized on read', async (t) => {
   assert.equal(Object.hasOwn(state.body.state, 'groups'), false);
   assert.deepEqual(state.body.state.tags, { 'session-1': ['Review'] });
   assert.equal(state.body.state.prefs.view, 'board');
+});
+
+test('a 13th tag is dropped and reported', async (t) => {
+  useHome(t);
+  const { routes } = harness();
+  const many = Array.from({ length: 13 }, (_, index) => `tag-${index}`);
+  const result = await call(routes, TAGS_PATH, 'POST', { sessionId: 'session-1', add: many });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.tags.length, 12);
+  assert.equal(result.body.dropped, 1);
+});
+
+test('a corrupt state file is backed up before starting empty', async (t) => {
+  const home = useHome(t);
+  writeFileSync(join(home, 'session-organizer', 'state.json'), '{not json');
+  const { routes } = harness();
+
+  const state = await call(routes, STATE_PATH, 'GET');
+  assert.equal(state.status, 200);
+  assert.equal(state.body.state.version, 2);
+
+  const files = readdirSync(join(home, 'session-organizer'));
+  const backup = files.find(name => name.startsWith('state.json.bad-'));
+  assert.ok(backup !== undefined, 'the corrupt file is preserved');
+  assert.equal(readFileSync(join(home, 'session-organizer', backup), 'utf8'), '{not json');
+  assert.equal(files.includes('state.json'), false);
 });
 
 test('agents reports counts and a controller failure is a 503', async (t) => {
