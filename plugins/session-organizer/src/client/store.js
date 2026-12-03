@@ -35,6 +35,12 @@ const SAVE_DEBOUNCE_MS = 400;
  */
 
 /**
+ * The Host's answer for one tag operation. `dropped` is the number of
+ * additions refused by the per-Session cap.
+ * @typedef {{ tags: string[], dropped: number }} TagChangeResult
+ */
+
+/**
  * @param {{ fetchImpl?: typeof fetch, debounceMs?: number }} [options]
  * @returns {{
  *   subscribe: (listener: () => void) => () => void,
@@ -43,7 +49,7 @@ const SAVE_DEBOUNCE_MS = 400;
  *   savePrefs: (prefs: object) => void,
  *   flushPrefs: () => Promise<void>,
  *   refreshTags: () => Promise<void>,
- *   changeTags: (sessionId: string, operation: object) => Promise<string[]>,
+ *   changeTags: (sessionId: string, operation: object) => Promise<TagChangeResult>,
  *   refreshAgents: () => Promise<void>,
  * }}
  */
@@ -153,7 +159,7 @@ export function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs 
    * Apply one tag operation and publish the Host's answer.
    * @param {string} sessionId
    * @param {{ add?: string[], remove?: string[], set?: string[] }} operation
-   * @returns {Promise<string[]>}
+   * @returns {Promise<TagChangeResult>}
    */
   async function changeTags(sessionId, operation) {
     if (snapshot.writable !== true) {
