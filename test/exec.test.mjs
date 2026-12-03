@@ -149,7 +149,7 @@ test('tags the resolved session before prompting', async () => {
   const result = await runExec(client, { prompt: 'work', tags: [' Review ', 'nightly', 'review'] });
   assert.equal(result.ok, true);
   const tagCall = client.requests.find((entry) => entry.method === 'session.tags');
-  assert.deepEqual(tagCall?.params, { sessionId: 'tagged', add: ['Review', 'nightly'] });
+  assert.deepEqual(tagCall?.params, { sessionId: 'tagged', add: ['Review', 'nightly', 'review'] });
   const tagIndex = client.requests.indexOf(tagCall);
   const promptIndex = client.requests.findIndex((entry) => entry.method === 'session.prompt');
   assert.ok(tagIndex >= 0 && tagIndex < promptIndex);
@@ -196,13 +196,32 @@ test('warns instead of failing when the Host predates the tag route', async () =
   assert.ok(warnings.some((line) => line.includes('does not support session tags')));
 });
 
-test('rejects an over-long tag before touching the Host', async () => {
-  const client = fakeClient();
-  await assert.rejects(
-    runExec(client, { prompt: 'work', tags: ['x'.repeat(33)] }),
-    (error) => error?.code === 'attach/exec-tag',
-  );
-  assert.deepEqual(client.requests, []);
+test('warns when the Host normalizes tag names', async () => {
+  const warnings = [];
+  const client = fakeClient({
+    sessionId: 'normalized',
+    onPrompt: (fake) => {
+      frame(fake, 'normalized', 'turn/start', { turn: 1 });
+      assistant(fake, 'normalized', 'done');
+      finish(fake, 'normalized');
+    },
+  });
+  const original = client.request;
+  client.request = async (method, params = {}) => {
+    if (method !== 'session.tags') return original(method, params);
+    client.requests.push({ method, params });
+    return { supported: true, sessionId: params.sessionId, tags: ['bug', 'x'.repeat(32)] };
+  };
+  const long = 'x'.repeat(40);
+  const result = await runExec(client, {
+    prompt: 'work',
+    tags: ['#bug', 'BUG', long],
+    warn: line => warnings.push(line),
+  });
+  assert.equal(result.ok, true);
+  const tagCall = client.requests.find((entry) => entry.method === 'session.tags');
+  assert.deepEqual(tagCall?.params, { sessionId: 'normalized', add: ['#bug', 'BUG', long] });
+  assert.ok(warnings.some((line) => line.includes('normalized')));
 });
 
 test('rejects a session that is already running', async () => {
