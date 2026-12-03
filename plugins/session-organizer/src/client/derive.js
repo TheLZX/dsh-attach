@@ -188,7 +188,8 @@ export function buildRows({
 }
 
 /**
- * Count tags across the visible (non-hidden-archived) Sessions.
+ * Count tags across the visible (non-hidden-archived) Sessions. A selected tag
+ * with zero visible rows is kept so the filter UI can show and clear it.
  * @param {{ sessions: object[], tags: Record<string, string[]>, archived: Set<string>,
  *   showArchived: boolean, filterTag: string | null }} input
  * @returns {Array<[string, { label: string, count: number }]>}

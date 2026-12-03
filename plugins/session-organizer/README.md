@@ -17,8 +17,8 @@ A full-page **Sessions** panel for DSH. Sessions are the only entities: the page
   - Each row has inline action icons: **tag** (add/remove), **pin/unpin**, **archive/unarchive**; a focused row also answers `t`, `p`, `e` and Enter.
   - The tag editor accepts a name and Enter; remove a tag with its ×.
   - Click any tag chip — in the tag bar or on a card — to show only sessions with that tag; click the selected chip again or **Clear** to remove it. One tag at a time keeps the selection predictable.
-  - The tag bar counts visible sessions, and the selected tag stays visible even when its count reaches zero.
-  - Board cards show up to three tags, with the same toggle behavior.
+  - The tag bar counts non-archived sessions (independent of the search box), and the selected tag stays visible even when its count reaches zero.
+  - Board cards show up to three tags, offer tag editing, and use the same filter toggle.
 - Search matches title, folder, workspace title/path, and tags. A search shows one flat result list; ↑/↓ select a result and Enter opens it.
 - Pin/unpin and archive/unarchive use DSH's own actions, including the running-work confirmation and stop-then-archive path.
 

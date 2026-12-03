@@ -48,12 +48,14 @@ definition the Host and the Client share:
   and is capped at 32 characters.
 - A session keeps at most 12 tags; adding is case-insensitive deduplicated.
   `mergePlan` is the only place that computes the next list and how many
-  distinct additions the cap dropped; `planTagOperation` is its public wrapper.
+  distinct additions the cap dropped; `planTagOperation` is the operation
+  wrapper, and `mergeTags` is the lower-level list helper used by normalization.
 - `groupBy` is one of `day`, `tag`, `workspace`, `none`; `view` is `board`
   or `list`; `archived` is a boolean; `collapsed` is a bounded list of
   section keys.
 - A version-1 document is coerced to version 2: groups and assignments are
-  dropped, fold keys reset, and the default view becomes `board`.
+  dropped, fold keys reset, and an absent view defaults to `board` (a stored
+  `list` survives).
 
 Writes are atomic (`writeFile` to a sibling, then `rename`) and serialized
 within one Host process so two concurrent tag operations cannot drop one
