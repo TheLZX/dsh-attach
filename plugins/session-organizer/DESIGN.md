@@ -71,7 +71,7 @@ snapshot it already holds.
 | [`src/host/agents.js`](src/host/agents.js) | Root-session subagent counts | `createSubagentCounts`; 5 second cache; 503 on a controller/list failure; no HTTP imports |
 | [`src/shared/document.js`](src/shared/document.js) | Tag/prefs/state rules and migration | Pure; no Node or React imports; used by both halves |
 | [`src/shared/routes.js`](src/shared/routes.js) | Route paths shared by the Host and the store | Four path constants; no behavior |
-| [`src/shared/session.js`](src/shared/session.js) | DSH row predicates | `isSubagentSession` and `workspaceIdOf` shared by the Host counter and the panel |
+| [`src/shared/session.js`](src/shared/session.js) | DSH row predicates | `isSubagentSession` shared by the Host counter and the panel; `workspaceIdOf` used by the panel's grouping |
 | [`src/client/store.js`](src/client/store.js) | Fetch transport and document cache | `subscribe/getSnapshot/load/savePrefs/flushPrefs/refreshTags/changeTags/refreshAgents`; a failed load stops persistence (changeTags refuses; view prefs may change locally; a 200 without a state object is a failure), a legacy load schedules one prefs write, prefs are debounced last-write-wins, tag reads/writes share one queue, `changeTags` returns `{ tags, dropped }`, tag refresh never clobbers prefs, agent counts live in the snapshot |
 | [`src/client/derive.js`](src/client/derive.js) | Filtering, attention lenses, list sections, board columns | Pure; takes sessions/tags/filters/time/`t`; no React or fetch |
 | [`src/client/session-actions.js`](src/client/session-actions.js) | Archive confirmation adapter | Owns the active-work refusal, confirmation and stopActivity retry; `confirm`/`t` injected |
@@ -165,7 +165,7 @@ is the only automatic tag.
 `npm test` in this directory runs `node --test test/*.test.js`:
 
 - `document.test.js` — normalization, caps, prefs defaults, migration.
-- `store.test.js` — read-only after a failed load, legacy repair, debounce,
+- `store.test.js` — non-persistable after a failed load (tag writes refuse; view prefs stay local), legacy repair, debounce,
   tag responses, refresh isolation, agent counts, retry.
 - `derive.test.js` — filters, attention ordering, board partition, groupings.
 - `agents.test.js` — nested parent resolution, cache expiry and 503 failures.

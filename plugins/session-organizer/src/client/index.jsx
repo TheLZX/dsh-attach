@@ -3,11 +3,11 @@
  *
  * One full-page Sessions panel plus its sidebar launcher. Sessions are the
  * only entities: the page organizes them by state and time, and uses two
- * read-only attributes for filtering and grouping — caller/user tags (owned by
- * this plugin) and the DSH Workspace a session belongs to (read from DSH).
+ * attributes for filtering and grouping — tags (owned and editable by this
+ * plugin) and the DSH Workspace a session belongs to (read-only from DSH).
  *
- * Nothing here writes DSH state: pin/archive/open/rename use public actions,
- * and tags live in `~/.dsh/session-organizer/state.json`.
+ * Nothing here writes DSH state: pin/archive/open use public actions, and tags
+ * live in `~/.dsh/session-organizer/state.json`.
  */
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { TIMELINE_GROUP, VIEW_OPTIONS, emptyState, tagKey, viewOf } from '../shared/document.js';

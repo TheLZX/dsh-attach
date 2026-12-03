@@ -29,7 +29,7 @@ function fakeFetch(handlers) {
 
 const stateOf = (prefs = {}, tags = {}) => ({ body: { state: { version: 2, tags, prefs, updatedAt: 1 } } });
 
-test('a failed load leaves the document read-only and blocks writes', async () => {
+test('a failed load blocks tag writes and keeps local view prefs', async () => {
   const fetchImpl = fakeFetch({ [STATE_URL]: () => json({}, 503) });
   const store = createOrganizerStore({ fetchImpl, debounceMs: 0 });
 

@@ -1,7 +1,7 @@
 /**
  * Root-session subagent counts for the panel.
  *
- * The Client list omits subagent rows, so the Host derives each root Session's
+ * The panel does not list subagent rows, so the Host derives each root Session's
  * `{ total, running }` from the session controller, walking `parentSessionId`
  * links up to the first non-subagent ancestor. Results are cached briefly; a
  * controller or list failure is a 503, never an empty map, so the panel can
