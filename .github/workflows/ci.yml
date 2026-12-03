@@ -27,6 +27,7 @@ jobs:
       - run: pnpm lint
       - run: pnpm check:syntax
       - run: pnpm check:docs
+      - run: pnpm check:client
       - run: pnpm test
       - if: matrix.node == '24'
         run: pnpm test:coverage

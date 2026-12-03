@@ -164,6 +164,8 @@ is the only automatic tag.
 
 The smoke test reads the committed [`client.js`](client.js); run
 `npm run build` after changing the Client source before `npm test`.
+`pnpm check:client` builds to a temporary file and compares it with the
+committed bundle, so CI catches a stale artifact.
 `pnpm test` at the repository root runs the plugin tests as part of the main
 suite; `npm test` here runs only the plugin.
 
@@ -196,7 +198,9 @@ Before committing a change, answer these:
 - Did subagent counting change? It belongs in `src/host/agents.js`, not
   `index.js`.
 - Did the interface comments and this file move with the change?
-- When the Client changed, did you run `npm run build` before `npm test`?
+- When the Client changed, did you run `npm run build` before `npm test` and
+  `pnpm check:client` before pushing?
+- Did the PR fill in the design-review answers from this checklist?
 
 ## Non-goals
 
