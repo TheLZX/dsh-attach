@@ -15,6 +15,10 @@ import {
   runKind,
   selectSessions,
   sessionHint,
+  NO_WORKSPACE_SECTION,
+  UNTAGGED_SECTION,
+  tagSectionKey,
+  workspaceSectionKey,
 } from '../src/client/derive.js';
 
 const NOW = new Date(2026, 11, 3, 12, 0, 0).getTime();
@@ -202,7 +206,7 @@ test('buildStream hides attention rows and groups the rest by day', () => {
 test('buildStream duplicates multi-tag rows and keeps untagged last', () => {
   const rows = rowsOf([session('both'), session('none')], { tags: { both: ['a', 'b'] } });
   const sections = buildStream({ rows, focus: buildAttention(rows), groupBy: 'tag', now: NOW, t, workspaceItems: [] });
-  assert.deepEqual(sections.map(section => section.key), ['tag:a', 'tag:b', 'tag:untagged']);
+  assert.deepEqual(sections.map(section => section.key), ['tag:a', 'tag:b', UNTAGGED_SECTION]);
   assert.equal(sections[0].rows[0].id, 'both');
   assert.equal(sections[1].rows[0].id, 'both');
   assert.equal(sections[2].rows[0].id, 'none');
@@ -217,7 +221,7 @@ test('buildStream groups by workspace order and falls back to no workspace', () 
     rows, focus: buildAttention(rows), groupBy: 'workspace', now: NOW, t,
     workspaceItems: [first, second],
   });
-  assert.deepEqual(sections.map(section => section.key), ['workspace:w1', 'workspace:w2', 'workspace:none']);
+  assert.deepEqual(sections.map(section => section.key), ['workspace:w1', 'workspace:w2', NO_WORKSPACE_SECTION]);
   assert.equal(sections[1].title, 'second');
   assert.equal(sections[1].path, '/ws/second');
   assert.deepEqual(sections[2].rows.map(row => row.id), ['c']);
@@ -249,4 +253,28 @@ test('selectSessions excludes blank and subagent rows', () => {
   };
   assert.deepEqual(selectSessions(list).map(row => row.id), ['main']);
   assert.deepEqual(selectSessions(undefined), []);
+});
+
+test('synthetic sections cannot collide with real tag or workspace keys', () => {
+  const tagData = rowsOf([session('untagged-tag'), session('plain')], {
+    tags: { 'untagged-tag': ['untagged'] },
+  });
+  const tagSections = buildStream({
+    rows: tagData, focus: buildAttention(tagData), groupBy: 'tag', now: NOW, t, workspaceItems: [],
+  });
+  const tagKeys = tagSections.map(section => section.key);
+  assert.deepEqual(tagKeys, [tagSectionKey('untagged'), UNTAGGED_SECTION]);
+  assert.equal(new Set(tagKeys).size, tagKeys.length);
+
+  const noneWorkspace = { workspaceId: 'none', title: 'None Workspace', path: '/ws/none' };
+  const workspaceData = rowsOf([session('in-none'), session('loose')], {
+    workspaceBySession: new Map([['in-none', noneWorkspace]]),
+  });
+  const workspaceSections = buildStream({
+    rows: workspaceData, focus: buildAttention(workspaceData), groupBy: 'workspace', now: NOW, t,
+    workspaceItems: [noneWorkspace],
+  });
+  const workspaceKeys = workspaceSections.map(section => section.key);
+  assert.deepEqual(workspaceKeys, [workspaceSectionKey('none'), NO_WORKSPACE_SECTION]);
+  assert.equal(new Set(workspaceKeys).size, workspaceKeys.length);
 });

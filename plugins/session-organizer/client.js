@@ -350,6 +350,14 @@ function workspaceIdOf(workspace) {
 }
 
 // src/client/derive.js
+var UNTAGGED_SECTION = "synthetic:untagged";
+var NO_WORKSPACE_SECTION = "synthetic:no-workspace";
+function tagSectionKey(tag) {
+  return `tag:${tagKey(tag)}`;
+}
+function workspaceSectionKey(id) {
+  return `workspace:${id}`;
+}
 function text(value) {
   return typeof value === "string" ? value : "";
 }
@@ -532,8 +540,8 @@ function buildStream({ rows, focus, groupBy, now, t, workspaceItems }) {
       }
     }
     const ordered = [...groups.entries()].sort((left, right) => right[1].rows.length - left[1].rows.length || left[1].label.localeCompare(right[1].label));
-    for (const [key, entry] of ordered) push(`tag:${key}`, `#${entry.label}`, "", entry.rows);
-    if (untagged.length > 0) push("tag:untagged", t("panel.untagged"), "", untagged);
+    for (const [key, entry] of ordered) push(tagSectionKey(key), `#${entry.label}`, "", entry.rows);
+    if (untagged.length > 0) push(UNTAGGED_SECTION, t("panel.untagged"), "", untagged);
     return sections;
   }
   if (groupBy === "workspace") {
@@ -557,9 +565,9 @@ function buildStream({ rows, focus, groupBy, now, t, workspaceItems }) {
     });
     for (const entry of ordered) {
       const id = workspaceIdOf(entry.workspace);
-      push(`workspace:${id}`, String(entry.workspace.title || basename(entry.workspace.path ?? "")), String(entry.workspace.path ?? ""), entry.rows);
+      push(workspaceSectionKey(id), String(entry.workspace.title || basename(entry.workspace.path ?? "")), String(entry.workspace.path ?? ""), entry.rows);
     }
-    if (loose.length > 0) push("workspace:none", t("panel.noWorkspace"), "", loose);
+    if (loose.length > 0) push(NO_WORKSPACE_SECTION, t("panel.noWorkspace"), "", loose);
     return sections;
   }
   if (source.length > 0) push("all", t("panel.allSessions"), "", source);

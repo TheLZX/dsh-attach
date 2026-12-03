@@ -10,6 +10,22 @@
 import { DAY_BUCKET_TABLE, DAY_BUCKETS, daySectionKey, tagKey } from '../shared/document.js';
 import { isSubagentSession, workspaceIdOf } from '../shared/session.js';
 
+/** Synthetic section for Sessions without tags. */
+export const UNTAGGED_SECTION = 'synthetic:untagged';
+
+/** Synthetic section for Sessions outside every workspace. */
+export const NO_WORKSPACE_SECTION = 'synthetic:no-workspace';
+
+/** @param {string} tag @returns {string} */
+export function tagSectionKey(tag) {
+  return `tag:${tagKey(tag)}`;
+}
+
+/** @param {string} id @returns {string} */
+export function workspaceSectionKey(id) {
+  return `workspace:${id}`;
+}
+
 /** @param {unknown} value @returns {string} */
 export function text(value) {
   return typeof value === 'string' ? value : '';
@@ -297,8 +313,8 @@ export function buildStream({ rows, focus, groupBy, now, t, workspaceItems }) {
     }
     const ordered = [...groups.entries()].sort((left, right) =>
       right[1].rows.length - left[1].rows.length || left[1].label.localeCompare(right[1].label));
-    for (const [key, entry] of ordered) push(`tag:${key}`, `#${entry.label}`, '', entry.rows);
-    if (untagged.length > 0) push('tag:untagged', t('panel.untagged'), '', untagged);
+    for (const [key, entry] of ordered) push(tagSectionKey(key), `#${entry.label}`, '', entry.rows);
+    if (untagged.length > 0) push(UNTAGGED_SECTION, t('panel.untagged'), '', untagged);
     return sections;
   }
 
@@ -320,9 +336,9 @@ export function buildStream({ rows, focus, groupBy, now, t, workspaceItems }) {
     });
     for (const entry of ordered) {
       const id = workspaceIdOf(entry.workspace);
-      push(`workspace:${id}`, String(entry.workspace.title || basename(entry.workspace.path ?? '')), String(entry.workspace.path ?? ''), entry.rows);
+      push(workspaceSectionKey(id), String(entry.workspace.title || basename(entry.workspace.path ?? '')), String(entry.workspace.path ?? ''), entry.rows);
     }
-    if (loose.length > 0) push('workspace:none', t('panel.noWorkspace'), '', loose);
+    if (loose.length > 0) push(NO_WORKSPACE_SECTION, t('panel.noWorkspace'), '', loose);
     return sections;
   }
 
