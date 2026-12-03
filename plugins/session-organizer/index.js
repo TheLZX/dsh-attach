@@ -124,6 +124,11 @@ function applyTags(request) {
   if (!isValidSessionId(sessionId)) {
     throw Object.assign(new Error('sessionId is required'), { statusCode: 400 });
   }
+  for (const field of ['add', 'remove', 'set']) {
+    if (request[field] !== undefined && !Array.isArray(request[field])) {
+      throw Object.assign(new Error(`${field} must be an array of tag names`), { statusCode: 400 });
+    }
+  }
   return enqueue(async () => {
     const state = await readState();
     const existing = state.tags[sessionId] ?? [];

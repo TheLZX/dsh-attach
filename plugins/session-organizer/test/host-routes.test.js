@@ -203,6 +203,19 @@ test('adding to an already full Session keeps 12 and reports the drop', async (t
   assert.equal(after.body.state.tags['session-1'].includes('overflow'), false);
 });
 
+test('tag operations must be arrays', async (t) => {
+  useHome(t);
+  const { routes } = harness();
+  await call(routes, TAGS_PATH, 'POST', { sessionId: 'session-1', add: ['keep'] });
+
+  for (const operation of [{ add: 'solo' }, { remove: 1 }, { set: 'x' }]) {
+    const response = await call(routes, TAGS_PATH, 'POST', { sessionId: 'session-1', ...operation });
+    assert.equal(response.status, 400);
+  }
+  const after = await call(routes, STATE_PATH, 'GET');
+  assert.deepEqual(after.body.state.tags, { 'session-1': ['keep'] });
+});
+
 test('a corrupt state file is backed up before starting empty', async (t) => {
   const home = useHome(t);
   writeFileSync(join(home, 'session-organizer', 'state.json'), '{not json');
