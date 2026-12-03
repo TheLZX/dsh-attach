@@ -25,6 +25,7 @@ args.push(
   '--platform=browser',
   '--target=es2022',
   '--jsx=automatic',
+  '--loader:.css=text',
   '--external:react',
   '--external:react/jsx-runtime',
   `--banner:js=${banner}`,
