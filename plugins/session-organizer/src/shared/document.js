@@ -110,12 +110,13 @@ export function normalizeTag(value) {
 }
 
 /**
- * Merge one tag operation and report additions the cap refused.
+ * Plan one tag operation over an existing list. The result is authoritative
+ * for the request: `dropped` counts distinct additions refused by the cap.
  * @param {readonly string[]} existing
  * @param {{ add?: readonly unknown[], remove?: readonly unknown[], set?: readonly unknown[] }} operation
  * @returns {{ tags: string[], dropped: number }}
  */
-function mergePlan(existing, operation = {}) {
+export function planTagOperation(existing, operation = {}) {
   const setMode = Array.isArray(operation.set);
   const removed = new Set((Array.isArray(operation.remove) ? operation.remove : [])
     .map(tag => tagKey(normalizeTag(tag)))
@@ -139,27 +140,9 @@ function mergePlan(existing, operation = {}) {
   return { tags: next, dropped };
 }
 
-/**
- * Apply removals and additions, deduplicating case-insensitively. Additions
- * beyond `MAX_TAGS_PER_SESSION` are dropped.
- * @param {readonly string[]} existing
- * @param {readonly unknown[] | undefined} add
- * @param {readonly unknown[] | undefined} remove
- * @returns {string[]}
- */
-export function mergeTags(existing, add, remove) {
-  return mergePlan(existing, { add, remove }).tags;
-}
-
-/**
- * Plan one tag operation over an existing list. The result is authoritative
- * for the request: `dropped` counts additions refused by the per-Session cap.
- * @param {readonly string[]} existing
- * @param {{ add?: readonly unknown[], remove?: readonly unknown[], set?: readonly unknown[] }} operation
- * @returns {{ tags: string[], dropped: number }}
- */
-export function planTagOperation(existing, operation = {}) {
-  return mergePlan(existing, operation);
+/** @param {readonly string[]} existing @param {readonly unknown[] | undefined} add @param {readonly unknown[] | undefined} remove @returns {string[]} */
+function mergeTags(existing, add, remove) {
+  return planTagOperation(existing, { add, remove }).tags;
 }
 
 /**

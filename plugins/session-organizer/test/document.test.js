@@ -14,7 +14,6 @@ import {
   emptyState,
   isLegacyState,
   isValidSessionId,
-  mergeTags,
   normalizePrefs,
   normalizeState,
   normalizeTag,
@@ -35,13 +34,13 @@ test('normalizeTag trims, strips hashes, joins whitespace and bounds length', ()
   assert.equal(normalizeTag('x'.repeat(MAX_TAG_LENGTH + 8)).length, MAX_TAG_LENGTH);
 });
 
-test('mergeTags removes first, adds new spellings and caps the list', () => {
-  assert.deepEqual(mergeTags(['A', 'b'], ['a', 'c'], []), ['A', 'b', 'c']);
-  assert.deepEqual(mergeTags(['A', 'b'], [], ['a']), ['b']);
-  assert.deepEqual(mergeTags([], ['#Review', 'review'], []), ['Review']);
+test('planTagOperation removes first, adds new spellings and caps the list', () => {
+  assert.deepEqual(planTagOperation(['A', 'b'], { add: ['a', 'c'] }).tags, ['A', 'b', 'c']);
+  assert.deepEqual(planTagOperation(['A', 'b'], { remove: ['a'] }).tags, ['b']);
+  assert.deepEqual(planTagOperation([], { add: ['#Review', 'review'] }).tags, ['Review']);
 
   const many = Array.from({ length: MAX_TAGS_PER_SESSION + 4 }, (_, index) => `tag-${index}`);
-  assert.equal(mergeTags([], many, []).length, MAX_TAGS_PER_SESSION);
+  assert.equal(planTagOperation([], { add: many }).tags.length, MAX_TAGS_PER_SESSION);
 });
 
 test('normalizePrefs supplies the board entry defaults and validates stored values', () => {
@@ -142,7 +141,7 @@ test('the view registry is the single source for switcher entries', () => {
 
 test('the cap holds when a full Session gains another tag', () => {
   const full = Array.from({ length: MAX_TAGS_PER_SESSION }, (_, index) => `tag-${index}`);
-  assert.equal(mergeTags(full, ['overflow'], []).length, MAX_TAGS_PER_SESSION);
+  assert.equal(planTagOperation(full, { add: ['overflow'] }).tags.length, MAX_TAGS_PER_SESSION);
   assert.deepEqual(planTagOperation(full, { add: ['overflow'] }), { tags: full, dropped: 1 });
 });
 

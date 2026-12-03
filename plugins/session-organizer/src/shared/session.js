@@ -2,8 +2,8 @@
  * Shared predicates for DSH session and workspace rows.
  *
  * The Host's subagent counter and the panel's list filter must agree on what
- * a subagent row is, and grouping must agree on a workspace's identity. The
- * Host's parent-link walk lives with `src/host/agents.js`.
+ * a subagent row is. The Host's parent-link walk lives with
+ * `src/host/agents.js`; workspace identity is read directly by grouping.
  */
 
 /**
@@ -15,13 +15,4 @@
  */
 export function isSubagentSession(session) {
   return session !== null && typeof session === 'object' && session.origin === 'subagent';
-}
-
-/**
- * Stable identity of a workspace row.
- * @param {object | null | undefined} workspace
- * @returns {string | undefined}
- */
-export function workspaceIdOf(workspace) {
-  return workspace?.workspaceId;
 }

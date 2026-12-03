@@ -12,7 +12,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { TIMELINE_GROUP, VIEW_OPTIONS, emptyState, tagKey, viewOf } from '../shared/document.js';
 import { archiveSessionWithConfirmation } from './session-actions.js';
-import { tagLimitNotice } from './tag-notice.js';
 import { store } from './store.js';
 import STYLE from './styles.css';
 import {
@@ -624,7 +623,7 @@ function SessionsPanel({
     setTagNotice(null);
     try {
       const result = await store.changeTags(sessionId, operation);
-      setTagNotice(tagLimitNotice(result.dropped, t));
+      setTagNotice(result.dropped > 0 ? t('panel.tagLimit', { count: result.dropped }) : null);
     } catch (error) {
       setActionError(errorText(error));
     }

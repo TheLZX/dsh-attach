@@ -17,7 +17,7 @@ import {
   daySectionKey,
   tagKey,
 } from '../shared/document.js';
-import { isSubagentSession, workspaceIdOf } from '../shared/session.js';
+import { isSubagentSession } from '../shared/session.js';
 
 /** Synthetic section for Sessions without tags. */
 export const UNTAGGED_SECTION = 'synthetic:untagged';
@@ -336,18 +336,18 @@ export function buildStream({ rows, focus, groupBy, now, t, workspaceItems }) {
     for (const row of source) {
       const workspace = row.workspace;
       if (workspace === null || workspace === undefined) { loose.push(row); continue; }
-      const id = workspaceIdOf(workspace);
+      const id = workspace.workspaceId;
       const entry = byWorkspace.get(id) ?? { workspace, rows: [] };
       entry.rows.push(row);
       byWorkspace.set(id, entry);
     }
     const ordered = [...byWorkspace.values()].sort((left, right) => {
-      const leftIndex = (workspaceItems ?? []).findIndex(item => workspaceIdOf(item) === workspaceIdOf(left.workspace));
-      const rightIndex = (workspaceItems ?? []).findIndex(item => workspaceIdOf(item) === workspaceIdOf(right.workspace));
+      const leftIndex = (workspaceItems ?? []).findIndex(item => item.workspaceId === left.workspace.workspaceId);
+      const rightIndex = (workspaceItems ?? []).findIndex(item => item.workspaceId === right.workspace.workspaceId);
       return leftIndex - rightIndex;
     });
     for (const entry of ordered) {
-      const id = workspaceIdOf(entry.workspace);
+      const id = entry.workspace.workspaceId;
       push(workspaceSectionKey(id), workspaceLabel(entry.workspace), String(entry.workspace.path ?? ''), entry.rows);
     }
     if (loose.length > 0) push(NO_WORKSPACE_SECTION, t('panel.noWorkspace'), '', loose);

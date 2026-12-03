@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { isSubagentSession, workspaceIdOf } from '../src/shared/session.js';
+import { isSubagentSession } from '../src/shared/session.js';
 
 test('only origin marks a subagent; a fork parent link does not', () => {
   assert.equal(isSubagentSession({ origin: 'subagent' }), true);
@@ -11,8 +11,4 @@ test('only origin marks a subagent; a fork parent link does not', () => {
   assert.equal(isSubagentSession(null), false);
 });
 
-test('workspaceIdOf reads the workspaceId field', () => {
-  assert.equal(workspaceIdOf({ workspaceId: 'w1', id: 'legacy' }), 'w1');
-  assert.equal(workspaceIdOf({ id: 'legacy' }), undefined);
-  assert.equal(workspaceIdOf(undefined), undefined);
-});
+

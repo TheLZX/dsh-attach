@@ -47,9 +47,9 @@ definition the Host and the Client share:
 - A tag is trimmed, loses leading `#`, has whitespace runs replaced by `-`,
   and is capped at 32 characters.
 - A session keeps at most 12 tags; adding is case-insensitive deduplicated.
-  `mergePlan` is the only place that computes the next list and how many
-  distinct additions the cap dropped; `planTagOperation` is the operation
-  wrapper, and `mergeTags` is the lower-level list helper used by normalization.
+  `planTagOperation` is the only place that computes the next list and how
+  many distinct additions the cap dropped; normalization reuses it through a
+  private helper.
 - `groupBy` is one of `day`, `tag`, `workspace`, `none`; `view` is `board`
   or `list`; `archived` is a boolean; `collapsed` is a bounded list of
   section keys.
@@ -73,7 +73,7 @@ snapshot it already holds.
 | [`src/host/agents.js`](src/host/agents.js) | Root-session subagent counts | `createSubagentCounts`; 5 second cache; 503 on a controller/list failure; no HTTP imports |
 | [`src/shared/document.js`](src/shared/document.js) | Tag/prefs/state rules and migration | Pure; no Node or React imports; used by both halves |
 | [`src/shared/routes.js`](src/shared/routes.js) | Route paths shared by the Host and the store | Four path constants; no behavior |
-| [`src/shared/session.js`](src/shared/session.js) | DSH row predicates | `isSubagentSession` shared by the Host counter and the panel; `workspaceIdOf` used by the panel's grouping |
+| [`src/shared/session.js`](src/shared/session.js) | DSH row predicates | `isSubagentSession` shared by the Host counter and the panel; grouping reads `workspaceId` directly |
 | [`src/client/store.js`](src/client/store.js) | Fetch transport and document cache | `subscribe/getSnapshot/load/savePrefs/flushPrefs/refreshTags/changeTags/refreshAgents`; a failed load stops persistence (changeTags refuses; view prefs may change locally; a 200 without a state object is a failure), a legacy load schedules one prefs write, prefs are debounced last-write-wins, tag reads/writes share one queue, `changeTags` returns `{ tags, dropped }`, tag refresh never clobbers prefs, agent counts live in the snapshot |
 | [`src/client/derive.js`](src/client/derive.js) | Filtering, attention lenses, list sections, board columns | Pure; takes sessions/tags/filters/time/`t`; no React or fetch |
 | [`src/client/session-actions.js`](src/client/session-actions.js) | Archive confirmation adapter | Owns the active-work refusal, confirmation and stopActivity retry; `confirm`/`t` injected |

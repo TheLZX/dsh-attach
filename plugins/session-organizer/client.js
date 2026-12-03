@@ -81,7 +81,7 @@ function isObject(value) {
 function normalizeTag(value) {
   return String(value ?? "").trim().replace(/^#+/, "").replace(/\s+/g, "-").slice(0, MAX_TAG_LENGTH);
 }
-function mergePlan(existing, operation = {}) {
+function planTagOperation(existing, operation = {}) {
   const setMode = Array.isArray(operation.set);
   const removed = new Set((Array.isArray(operation.remove) ? operation.remove : []).map((tag) => tagKey(normalizeTag(tag))).filter((key) => key !== ""));
   const next = setMode ? [] : (Array.isArray(existing) ? existing : []).filter((tag) => !removed.has(tagKey(tag)));
@@ -104,7 +104,7 @@ function mergePlan(existing, operation = {}) {
   return { tags: next, dropped };
 }
 function mergeTags(existing, add, remove) {
-  return mergePlan(existing, { add, remove }).tags;
+  return planTagOperation(existing, { add, remove }).tags;
 }
 function setSessionTags(tags, sessionId, list) {
   const next = isObject(tags) ? { ...tags } : {};
@@ -172,11 +172,6 @@ async function archiveSessionWithConfirmation(id, { archiveSession, confirm, t }
       return { archived: false, error: next };
     }
   }
-}
-
-// src/client/tag-notice.js
-function tagLimitNotice(dropped, t) {
-  return Number.isFinite(dropped) && dropped > 0 ? t("panel.tagLimit", { count: dropped }) : null;
 }
 
 // src/shared/routes.js
@@ -353,9 +348,6 @@ var styles_default = "\n.so-page { height:100%; min-height:0; display:flex; flex
 // src/shared/session.js
 function isSubagentSession(session) {
   return session !== null && typeof session === "object" && session.origin === "subagent";
-}
-function workspaceIdOf(workspace) {
-  return workspace?.workspaceId;
 }
 
 // src/client/derive.js
@@ -565,18 +557,18 @@ function buildStream({ rows, focus, groupBy, now, t, workspaceItems }) {
         loose.push(row);
         continue;
       }
-      const id = workspaceIdOf(workspace);
+      const id = workspace.workspaceId;
       const entry = byWorkspace.get(id) ?? { workspace, rows: [] };
       entry.rows.push(row);
       byWorkspace.set(id, entry);
     }
     const ordered = [...byWorkspace.values()].sort((left, right) => {
-      const leftIndex = (workspaceItems ?? []).findIndex((item) => workspaceIdOf(item) === workspaceIdOf(left.workspace));
-      const rightIndex = (workspaceItems ?? []).findIndex((item) => workspaceIdOf(item) === workspaceIdOf(right.workspace));
+      const leftIndex = (workspaceItems ?? []).findIndex((item) => item.workspaceId === left.workspace.workspaceId);
+      const rightIndex = (workspaceItems ?? []).findIndex((item) => item.workspaceId === right.workspace.workspaceId);
       return leftIndex - rightIndex;
     });
     for (const entry of ordered) {
-      const id = workspaceIdOf(entry.workspace);
+      const id = entry.workspace.workspaceId;
       push(workspaceSectionKey(id), workspaceLabel(entry.workspace), String(entry.workspace.path ?? ""), entry.rows);
     }
     if (loose.length > 0) push(NO_WORKSPACE_SECTION, t("panel.noWorkspace"), "", loose);
@@ -1260,7 +1252,7 @@ function SessionsPanel({
     setTagNotice(null);
     try {
       const result = await store.changeTags(sessionId, operation);
-      setTagNotice(tagLimitNotice(result.dropped, t));
+      setTagNotice(result.dropped > 0 ? t("panel.tagLimit", { count: result.dropped }) : null);
     } catch (error) {
       setActionError(errorText(error));
     }
