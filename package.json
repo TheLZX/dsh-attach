@@ -46,7 +46,9 @@
     "client": {
       "platform": "web",
       "immediately": true,
-      "inject": ["@deepseek-ai/dsh-client-ui-workspace"]
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-workspace"
+      ]
     }
   },
   "dependencies": {
@@ -61,12 +63,13 @@
   },
   "license": "MIT",
   "scripts": {
-    "test": "node --test test/*.test.mjs",
+    "test": "node --test test/*.test.mjs && node --test plugins/session-organizer/test/*.test.js",
     "test:coverage": "node --test --experimental-test-coverage --test-coverage-lines=70 --test-coverage-branches=65 --test-coverage-functions=65 test/*.test.mjs",
     "check:syntax": "node scripts/check-syntax.mjs",
     "check:docs": "node scripts/check-docs.mjs",
     "lint": "eslint lib bin scripts test",
-    "check": "pnpm lint && pnpm check:syntax && pnpm check:docs && pnpm test"
+    "check": "pnpm lint && pnpm check:syntax && pnpm check:docs && pnpm test",
+    "test:plugin": "node --test plugins/session-organizer/test/*.test.js"
   },
   "devDependencies": {
     "eslint": "^10.13.0",

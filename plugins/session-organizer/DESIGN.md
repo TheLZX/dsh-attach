@@ -52,8 +52,9 @@ definition the Host and the Client share:
 - A version-1 document is coerced to version 2: groups and assignments are
   dropped, fold keys reset, and the default view becomes `board`.
 
-Writes are atomic (`writeFile` to a sibling, then `rename`) and serialized so
-two tag operations cannot drop one another. The Host owns the file; the
+Writes are atomic (`writeFile` to a sibling, then `rename`) and serialized
+within one Host process so two concurrent tag operations cannot drop one
+another. The Host owns the file; the
 Client never computes a document to write, except for the debounced prefs
 snapshot it already holds.
 
@@ -101,9 +102,9 @@ connection's `requestRejection` check.
 
 `/agents` delegates to `src/host/agents.js`: it walks subagent
 `parentSessionId` links to their root and caches the result for five seconds.
-The panel polls it every 15 seconds and on window focus. A controller or list
-failure is a 503, so the panel keeps the counts already on screen instead of
-clearing them.
+The panel polls it every 15 seconds and on window focus. A cache miss that
+cannot read the controller or the list is a 503, so the panel keeps the counts
+already on screen; a cache hit may still return the last successful counts.
 
 The Store treats `/tags`' response as authoritative for that session and
 `/state` refreshes as tag-only, so a refresh cannot overwrite a preference
@@ -150,13 +151,16 @@ is the only automatic tag.
   tag responses, refresh isolation, agent counts, retry.
 - `derive.test.js` — filters, attention ordering, board partition, groupings.
 - `agents.test.js` — nested parent resolution, cache expiry and 503 failures.
+- `host-routes.test.js` — state/prefs/tags/service round-trip, malformed JSON,
+  version-1 normalization, and agents 200/503 over the HTTP routes.
 - `panel-smoke.test.js` — evaluates the built bundle, applies it on a fake
   context, and renders a board card, a tagged agent-running row, and the
   read-only controls.
 
 The smoke test reads the committed [`client.js`](client.js); run
 `npm run build` after changing the Client source before `npm test`.
-The repo's own test suite does not run these plugin tests.
+`pnpm test` at the repository root runs the plugin tests as part of the main
+suite; `npm test` here runs only the plugin.
 
 ## Changing the panel
 
@@ -168,6 +172,8 @@ The repo's own test suite does not run these plugin tests.
   `store.js`; document the response in this file.
 - **Change the board**: `buildBoard` plus its tests, then the small render
   branch; keep `Earlier` summarized rather than listing everything.
+- The panel is composition; the DSH archive-error mapping in `archiveOne` is
+  the known exception to that split.
 
 ## Review checklist
 
@@ -178,7 +184,8 @@ Before committing a change, answer these:
 - Did a fetch, cache or document write change? It belongs only in
   `src/client/store.js`; respect `writable` and keep the snapshot contract.
 - Did filtering, attention, sections or columns change? Update `derive.js`
-  and its tests; keep `index.jsx` as composition.
+  and its tests; keep `index.jsx` as composition (the archive-error mapping
+  is the known exception).
 - Did a route change? Update `index.js`, the store method, and the Transport
   table in this file.
 - Did subagent counting change? It belongs in `src/host/agents.js`, not
