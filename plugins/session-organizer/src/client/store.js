@@ -1,0 +1,179 @@
+/**
+ * The organizer document store: transport and cache for tags and preferences.
+ *
+ * This module is the only place the panel talks to `/session-organizer/*`.
+ * It owns three invariants the views rely on:
+ *
+ * 1. A failed load leaves the document read-only (`writable: false`); the
+ *    view must never write a document it could not read.
+ * 2. Preference writes are debounced and last-write-wins; the saved response
+ *    is not adopted because it may be older than a local edit.
+ * 3. Tags travel through their own endpoint. Its response is authoritative
+ *    for that Session, and a refresh only replaces `tags` so it cannot clobber
+ *    a preference edit in flight.
+ *
+ * The factory takes the fetch implementation so tests can drive it without a
+ * Host; the module singleton is what the panel uses.
+ */
+import { emptyState, isLegacyState, isObject, normalizeState } from '../shared/document.js';
+
+const STATE_URL = '/session-organizer/state';
+const PREFS_URL = '/session-organizer/prefs';
+const TAGS_URL = '/session-organizer/tags';
+const AGENTS_URL = '/session-organizer/agents';
+const SAVE_DEBOUNCE_MS = 400;
+
+/**
+ * @param {{ fetchImpl?: typeof fetch, debounceMs?: number }} [options]
+ * @returns {{
+ *   subscribe: (listener: () => void) => () => void,
+ *   getSnapshot: () => object,
+ *   load: () => Promise<void>,
+ *   savePrefs: (prefs: object) => void,
+ *   flushPrefs: () => Promise<void>,
+ *   refreshTags: () => Promise<void>,
+ *   changeTags: (sessionId: string, operation: object) => Promise<string[]>,
+ *   refreshAgents: () => Promise<void>,
+ * }}
+ */
+export function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs = SAVE_DEBOUNCE_MS } = {}) {
+  let snapshot = {
+    status: 'idle',
+    state: null,
+    error: null,
+    loadError: null,
+    writable: false,
+    agents: {},
+  };
+  const listeners = new Set();
+  let prefsTimer = null;
+  let prefsSaving = false;
+  let prefsAgain = false;
+
+  /** @param {object} patch */
+  function update(patch) {
+    snapshot = { ...snapshot, ...patch };
+    for (const listener of [...listeners]) listener();
+  }
+
+  /** Persist only the view preferences; tags travel through their own endpoint. */
+  async function flushPrefs() {
+    if (snapshot.writable !== true) return;
+    if (prefsSaving) { prefsAgain = true; return; }
+    const prefs = snapshot.state?.prefs;
+    if (prefs === undefined) return;
+    prefsSaving = true;
+    try {
+      const response = await fetchImpl(PREFS_URL, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prefs }),
+        cache: 'no-store',
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      update({ error: null });
+    } catch (error) {
+      update({ error: error instanceof Error ? error.message : String(error) });
+    } finally {
+      prefsSaving = false;
+      if (prefsAgain) { prefsAgain = false; void flushPrefs(); }
+    }
+  }
+
+  /** @param {object} prefs */
+  function savePrefs(prefs) {
+    const current = snapshot.state;
+    if (current === null) return;
+    update({ state: { ...current, prefs: { ...prefs } } });
+    if (snapshot.writable !== true) return;
+    if (prefsTimer !== null) clearTimeout(prefsTimer);
+    prefsTimer = setTimeout(() => { prefsTimer = null; void flushPrefs(); }, debounceMs);
+  }
+
+  /** Load the document once; on failure the page stays read-only. */
+  async function load() {
+    update({ status: 'loading' });
+    try {
+      const response = await fetchImpl(STATE_URL, { cache: 'no-store' });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const body = await response.json();
+      const raw = isObject(body) && isObject(body.state) ? body.state : null;
+      const state = normalizeState(raw);
+      update({ status: 'ready', state, writable: true, loadError: null, error: null });
+      if (isLegacyState(raw) || body.migrated === true) savePrefs(state.prefs);
+    } catch {
+      update({ status: 'ready', state: emptyState(), writable: false, loadError: 'unreachable', error: null });
+    }
+  }
+
+  /** Refresh tags only, so caller-assigned tags appear when the window regains focus. */
+  async function refreshTags() {
+    try {
+      const response = await fetchImpl(STATE_URL, { cache: 'no-store' });
+      if (!response.ok) return;
+      const body = await response.json();
+      const incoming = normalizeState(isObject(body) ? body.state : null);
+      if (snapshot.state === null) return;
+      update({ state: { ...snapshot.state, tags: incoming.tags } });
+    } catch {
+      // A failed refresh keeps the tags already on screen.
+    }
+  }
+
+  /**
+   * Apply one tag operation and publish the Host's answer.
+   * @param {string} sessionId
+   * @param {{ add?: string[], remove?: string[], set?: string[] }} operation
+   * @returns {Promise<string[]>}
+   */
+  async function changeTags(sessionId, operation) {
+    const response = await fetchImpl(TAGS_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId, ...operation }),
+      cache: 'no-store',
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const body = await response.json();
+    const tags = Array.isArray(body?.tags) ? body.tags : [];
+    const current = snapshot.state;
+    if (current !== null) {
+      const nextTags = { ...current.tags };
+      if (tags.length === 0) delete nextTags[sessionId];
+      else nextTags[sessionId] = tags;
+      update({ state: { ...current, tags: nextTags } });
+    }
+    return tags;
+  }
+
+  /** Read root-session subagent counts; an unavailable route keeps the last map. */
+  async function refreshAgents() {
+    try {
+      const response = await fetchImpl(AGENTS_URL, { cache: 'no-store' });
+      if (!response.ok) return;
+      const body = await response.json();
+      if (isObject(body) && isObject(body.counts)) update({ agents: body.counts });
+    } catch {
+      // A failed poll keeps the counts already on screen.
+    }
+  }
+
+  return {
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    getSnapshot() {
+      return snapshot;
+    },
+    load,
+    savePrefs,
+    flushPrefs,
+    refreshTags,
+    changeTags,
+    refreshAgents,
+  };
+}
+
+/** The panel's shared store instance. */
+export const store = createOrganizerStore();

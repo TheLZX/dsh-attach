@@ -90,15 +90,145 @@ function emptyState() {
   };
 }
 
-// src/client/index.jsx
-var import_jsx_runtime = require("react/jsx-runtime");
-var PANEL_ID = "session-organizer";
-var NS = "session-organizer";
+// src/client/store.js
 var STATE_URL = "/session-organizer/state";
 var PREFS_URL = "/session-organizer/prefs";
 var TAGS_URL = "/session-organizer/tags";
 var AGENTS_URL = "/session-organizer/agents";
 var SAVE_DEBOUNCE_MS = 400;
+function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs = SAVE_DEBOUNCE_MS } = {}) {
+  let snapshot = {
+    status: "idle",
+    state: null,
+    error: null,
+    loadError: null,
+    writable: false,
+    agents: {}
+  };
+  const listeners = /* @__PURE__ */ new Set();
+  let prefsTimer = null;
+  let prefsSaving = false;
+  let prefsAgain = false;
+  function update(patch) {
+    snapshot = { ...snapshot, ...patch };
+    for (const listener of [...listeners]) listener();
+  }
+  async function flushPrefs() {
+    if (snapshot.writable !== true) return;
+    if (prefsSaving) {
+      prefsAgain = true;
+      return;
+    }
+    const prefs = snapshot.state?.prefs;
+    if (prefs === void 0) return;
+    prefsSaving = true;
+    try {
+      const response = await fetchImpl(PREFS_URL, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prefs }),
+        cache: "no-store"
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      update({ error: null });
+    } catch (error) {
+      update({ error: error instanceof Error ? error.message : String(error) });
+    } finally {
+      prefsSaving = false;
+      if (prefsAgain) {
+        prefsAgain = false;
+        void flushPrefs();
+      }
+    }
+  }
+  function savePrefs(prefs) {
+    const current = snapshot.state;
+    if (current === null) return;
+    update({ state: { ...current, prefs: { ...prefs } } });
+    if (snapshot.writable !== true) return;
+    if (prefsTimer !== null) clearTimeout(prefsTimer);
+    prefsTimer = setTimeout(() => {
+      prefsTimer = null;
+      void flushPrefs();
+    }, debounceMs);
+  }
+  async function load() {
+    update({ status: "loading" });
+    try {
+      const response = await fetchImpl(STATE_URL, { cache: "no-store" });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const body = await response.json();
+      const raw = isObject(body) && isObject(body.state) ? body.state : null;
+      const state = normalizeState(raw);
+      update({ status: "ready", state, writable: true, loadError: null, error: null });
+      if (isLegacyState(raw) || body.migrated === true) savePrefs(state.prefs);
+    } catch {
+      update({ status: "ready", state: emptyState(), writable: false, loadError: "unreachable", error: null });
+    }
+  }
+  async function refreshTags() {
+    try {
+      const response = await fetchImpl(STATE_URL, { cache: "no-store" });
+      if (!response.ok) return;
+      const body = await response.json();
+      const incoming = normalizeState(isObject(body) ? body.state : null);
+      if (snapshot.state === null) return;
+      update({ state: { ...snapshot.state, tags: incoming.tags } });
+    } catch {
+    }
+  }
+  async function changeTags(sessionId, operation) {
+    const response = await fetchImpl(TAGS_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sessionId, ...operation }),
+      cache: "no-store"
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const body = await response.json();
+    const tags = Array.isArray(body?.tags) ? body.tags : [];
+    const current = snapshot.state;
+    if (current !== null) {
+      const nextTags = { ...current.tags };
+      if (tags.length === 0) delete nextTags[sessionId];
+      else nextTags[sessionId] = tags;
+      update({ state: { ...current, tags: nextTags } });
+    }
+    return tags;
+  }
+  async function refreshAgents() {
+    try {
+      const response = await fetchImpl(AGENTS_URL, { cache: "no-store" });
+      if (!response.ok) return;
+      const body = await response.json();
+      if (isObject(body) && isObject(body.counts)) update({ agents: body.counts });
+    } catch {
+    }
+  }
+  return {
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    getSnapshot() {
+      return snapshot;
+    },
+    load,
+    savePrefs,
+    flushPrefs,
+    refreshTags,
+    changeTags,
+    refreshAgents
+  };
+}
+var store = createOrganizerStore();
+
+// src/client/index.jsx
+var import_jsx_runtime = require("react/jsx-runtime");
+var PANEL_ID = "session-organizer";
+var NS = "session-organizer";
 var en = {
   "panel.label": "All sessions",
   "shortcut.open": "Open all sessions",
@@ -322,23 +452,6 @@ var STYLE = `
 .so-search:focus-visible, .so-button:focus-visible, .so-mini:focus-visible, .so-chevronButton:focus-visible, .so-row:focus-visible, .so-select:focus-visible, .so-tag:focus-visible, .so-tagInput:focus-visible { outline:2px solid var(--dsw-alias-brand-primary); outline-offset:1px; }
 `;
 var viewState = { query: "", scrollTop: 0, filterTag: null };
-var store = {
-  snapshot: { status: "idle", state: null, error: null, loadError: null, writable: false },
-  listeners: /* @__PURE__ */ new Set(),
-  subscribe(listener) {
-    store.listeners.add(listener);
-    return () => {
-      store.listeners.delete(listener);
-    };
-  },
-  getSnapshot() {
-    return store.snapshot;
-  },
-  update(patch) {
-    store.snapshot = { ...store.snapshot, ...patch };
-    for (const listener of [...store.listeners]) listener();
-  }
-};
 function normalizeSlashes(path) {
   return path.replace(/\\/g, "/");
 }
@@ -375,102 +488,6 @@ function dayBucket(timestamp, now) {
   if (timestamp >= today - 864e5) return "yesterday";
   if (timestamp >= today - 7 * 864e5) return "week";
   return "earlier";
-}
-var prefsTimer = null;
-var prefsSaving = false;
-var prefsAgain = false;
-async function flushPrefs() {
-  if (prefsSaving) {
-    prefsAgain = true;
-    return;
-  }
-  const prefs = store.getSnapshot().state?.prefs;
-  if (prefs === void 0) return;
-  prefsSaving = true;
-  try {
-    const response = await fetch(PREFS_URL, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ prefs }),
-      cache: "no-store"
-    });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    store.update({ error: null });
-  } catch (error) {
-    store.update({ error: error instanceof Error ? error.message : String(error) });
-  } finally {
-    prefsSaving = false;
-    if (prefsAgain) {
-      prefsAgain = false;
-      void flushPrefs();
-    }
-  }
-}
-function savePrefs(prefs) {
-  const current = store.getSnapshot().state;
-  if (current === null) return;
-  store.update({ state: { ...current, prefs: { ...prefs } } });
-  if (store.getSnapshot().writable !== true) return;
-  if (prefsTimer !== null) clearTimeout(prefsTimer);
-  prefsTimer = setTimeout(() => {
-    prefsTimer = null;
-    void flushPrefs();
-  }, SAVE_DEBOUNCE_MS);
-}
-async function loadState() {
-  store.update({ status: "loading" });
-  try {
-    const response = await fetch(STATE_URL, { cache: "no-store" });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const body = await response.json();
-    const raw = isObject(body) && isObject(body.state) ? body.state : null;
-    const state = normalizeState(raw);
-    store.update({ status: "ready", state, writable: true, loadError: null, error: null });
-    if (raw !== null && (body.migrated === true || raw.version !== 2 || Array.isArray(raw.groups))) savePrefs(state.prefs);
-  } catch {
-    store.update({ status: "ready", state: emptyState(), writable: false, loadError: "unreachable", error: null });
-  }
-}
-async function refreshTags() {
-  try {
-    const response = await fetch(STATE_URL, { cache: "no-store" });
-    if (!response.ok) return;
-    const body = await response.json();
-    const incoming = normalizeState(isObject(body) ? body.state : null);
-    const current = store.getSnapshot().state;
-    if (current === null) return;
-    store.update({ state: { ...current, tags: incoming.tags } });
-  } catch {
-  }
-}
-async function changeTags(sessionId, operation) {
-  const response = await fetch(TAGS_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ sessionId, ...operation }),
-    cache: "no-store"
-  });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  const body = await response.json();
-  const tags = Array.isArray(body?.tags) ? body.tags : [];
-  const current = store.getSnapshot().state;
-  if (current !== null) {
-    const nextTags = { ...current.tags };
-    if (tags.length === 0) delete nextTags[sessionId];
-    else nextTags[sessionId] = tags;
-    store.update({ state: { ...current, tags: nextTags } });
-  }
-  return tags;
-}
-async function fetchAgentCounts() {
-  try {
-    const response = await fetch(AGENTS_URL, { cache: "no-store" });
-    if (!response.ok) return null;
-    const body = await response.json();
-    return isObject(body) && isObject(body.counts) ? body.counts : null;
-  } catch {
-    return null;
-  }
 }
 function PanelIcon({ size }) {
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", { width: size, height: size, viewBox: "0 0 36 36", fill: "none", "aria-hidden": "true", children: [
@@ -847,24 +864,19 @@ function SessionsPanel({
   const [activeResultId, setActiveResultId] = (0, import_react.useState)(null);
   const [now, setNow] = (0, import_react.useState)(() => Date.now());
   const [actionError, setActionError] = (0, import_react.useState)(null);
-  const [agentCounts, setAgentCounts] = (0, import_react.useState)({});
   const bodyRef = (0, import_react.useRef)(null);
   (0, import_react.useEffect)(() => {
-    if (store.getSnapshot().status === "idle") void loadState();
-    let cancelled = false;
-    const refreshAgents = async () => {
-      const counts = await fetchAgentCounts();
-      if (!cancelled && counts !== null) setAgentCounts(counts);
-    };
-    void refreshAgents();
-    const timer = setInterval(refreshAgents, 15e3);
+    if (store.getSnapshot().status === "idle") void store.load();
+    void store.refreshAgents();
+    const timer = setInterval(() => {
+      void store.refreshAgents();
+    }, 15e3);
     const onFocus = () => {
-      void refreshTags();
-      void refreshAgents();
+      void store.refreshTags();
+      void store.refreshAgents();
     };
     window.addEventListener("focus", onFocus);
     return () => {
-      cancelled = true;
       clearInterval(timer);
       window.removeEventListener("focus", onFocus);
     };
@@ -937,13 +949,13 @@ function SessionsPanel({
         archived,
         pinned: pinnedSet.has(id),
         status: statuses.get(id),
-        agents: agentCounts[id] ?? null,
+        agents: snapshot.agents[id] ?? null,
         now
       });
     }
     output.sort((left, right) => (Number(right.session.updatedAt) || 0) - (Number(left.session.updatedAt) || 0));
     return { rows: output, archivedHidden };
-  }, [sessions, archivedSet, pinnedSet, workspaceBySession, tags, showArchived, query, filterTag, statuses, agentCounts, now]);
+  }, [sessions, archivedSet, pinnedSet, workspaceBySession, tags, showArchived, query, filterTag, statuses, snapshot.agents, now]);
   const tagCounts = (0, import_react.useMemo)(() => {
     const map = /* @__PURE__ */ new Map();
     for (const summary of sessions) {
@@ -1089,9 +1101,9 @@ function SessionsPanel({
     const next = new Set(collapsed);
     if (next.has(key)) next.delete(key);
     else next.add(key);
-    savePrefs({ ...prefs, collapsed: [...next] });
+    store.savePrefs({ ...prefs, collapsed: [...next] });
   };
-  const updatePrefs = (patch) => savePrefs({ ...prefs, ...patch });
+  const updatePrefs = (patch) => store.savePrefs({ ...prefs, ...patch });
   const toggleFilterTag = (tag) => {
     const key = tag.toLowerCase();
     const next = filterTag === key ? null : key;
@@ -1105,7 +1117,7 @@ function SessionsPanel({
   const mutateTags = async (sessionId, operation) => {
     setActionError(null);
     try {
-      await changeTags(sessionId, operation);
+      await store.changeTags(sessionId, operation);
     } catch (error) {
       setActionError(errorText(error));
     }
@@ -1320,14 +1332,14 @@ function SessionsPanel({
         t("panel.loadFailed"),
         " ",
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "so-mini", onClick: () => {
-          void loadState();
+          void store.load();
         }, children: t("panel.retry") })
       ] }),
       snapshot.error !== null && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { className: "so-notice", children: [
         t("panel.saveFailed", { message: snapshot.error }),
         " ",
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "so-mini", onClick: () => {
-          void flushPrefs();
+          void store.flushPrefs();
         }, children: t("panel.retry") })
       ] }),
       actionError !== null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "so-notice", children: t("panel.actionFailed", { message: actionError }) })

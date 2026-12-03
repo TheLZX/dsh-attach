@@ -1,0 +1,152 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { createOrganizerStore } from '../src/client/store.js';
+
+const STATE_URL = '/session-organizer/state';
+const PREFS_URL = '/session-organizer/prefs';
+const TAGS_URL = '/session-organizer/tags';
+const AGENTS_URL = '/session-organizer/agents';
+
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+function json(body, status = 200) {
+  return { ok: status >= 200 && status < 300, status, json: async () => body };
+}
+
+function fakeFetch(handlers) {
+  const calls = [];
+  const fetchImpl = async (url, options = {}) => {
+    calls.push({ url, options });
+    const handler = handlers[url];
+    if (handler === undefined) return json({}, 404);
+    return handler(options, calls);
+  };
+  fetchImpl.calls = calls;
+  return fetchImpl;
+}
+
+const stateOf = (prefs = {}, tags = {}) => ({ body: { state: { version: 2, tags, prefs, updatedAt: 1 } } });
+
+test('a failed load leaves the document read-only and blocks writes', async () => {
+  const fetchImpl = fakeFetch({ [STATE_URL]: () => json({}, 503) });
+  const store = createOrganizerStore({ fetchImpl, debounceMs: 0 });
+
+  await store.load();
+  const snapshot = store.getSnapshot();
+  assert.equal(snapshot.status, 'ready');
+  assert.equal(snapshot.writable, false);
+  assert.equal(snapshot.loadError, 'unreachable');
+  assert.deepEqual(snapshot.state.prefs, {
+    archived: false,
+    groupBy: 'day',
+    collapsed: ['day:earlier'],
+    view: 'board',
+  });
+
+  store.savePrefs({ ...snapshot.state.prefs, archived: true });
+  await store.flushPrefs();
+  await delay(10);
+  assert.equal(fetchImpl.calls.length, 1, 'only the failed GET was attempted');
+});
+
+test('a legacy load repairs preferences through the prefs endpoint', async () => {
+  const fetchImpl = fakeFetch({
+    [STATE_URL]: () => json({ state: { version: 1, prefs: {} }, migrated: true }),
+    [PREFS_URL]: () => json({ state: {} }),
+  });
+  const store = createOrganizerStore({ fetchImpl, debounceMs: 0 });
+
+  await store.load();
+  await store.flushPrefs();
+  await delay(10);
+
+  const puts = fetchImpl.calls.filter(call => call.url === PREFS_URL);
+  assert.ok(puts.length >= 1);
+  const body = JSON.parse(puts.at(-1).options.body);
+  assert.equal(body.prefs.view, 'board');
+  assert.deepEqual(body.prefs.collapsed, ['day:earlier']);
+  assert.equal(store.getSnapshot().writable, true);
+});
+
+test('preference writes are debounced and last-write-wins', async () => {
+  const fetchImpl = fakeFetch({
+    [STATE_URL]: () => json(stateOf({ groupBy: 'day' }).body),
+    [PREFS_URL]: () => json({ state: {} }),
+  });
+  const store = createOrganizerStore({ fetchImpl, debounceMs: 5 });
+  await store.load();
+  const before = fetchImpl.calls.filter(call => call.url === PREFS_URL).length;
+
+  const prefs = store.getSnapshot().state.prefs;
+  store.savePrefs({ ...prefs, groupBy: 'tag' });
+  store.savePrefs({ ...prefs, groupBy: 'workspace' });
+  await delay(30);
+
+  const puts = fetchImpl.calls.filter(call => call.url === PREFS_URL);
+  assert.equal(puts.length - before, 1);
+  assert.equal(JSON.parse(puts.at(-1).options.body).prefs.groupBy, 'workspace');
+});
+
+test('changeTags publishes the Host tags and posts the operation', async () => {
+  const fetchImpl = fakeFetch({
+    [STATE_URL]: () => json(stateOf({}, { 'session-1': ['old'] }).body),
+    [TAGS_URL]: () => json({ supported: true, tags: ['old', 'new'] }),
+  });
+  const store = createOrganizerStore({ fetchImpl, debounceMs: 0 });
+  await store.load();
+
+  const tags = await store.changeTags('session-1', { add: ['new'] });
+  assert.deepEqual(tags, ['old', 'new']);
+  assert.deepEqual(store.getSnapshot().state.tags, { 'session-1': ['old', 'new'] });
+
+  const post = fetchImpl.calls.find(call => call.url === TAGS_URL);
+  assert.deepEqual(JSON.parse(post.options.body), { sessionId: 'session-1', add: ['new'] });
+});
+
+test('refreshTags replaces tags without clobbering a local preference edit', async () => {
+  let calls = 0;
+  const fetchImpl = fakeFetch({
+    [STATE_URL]: () => {
+      calls += 1;
+      if (calls === 1) return json(stateOf({ groupBy: 'tag' }, { 'session-1': ['old'] }).body);
+      return json(stateOf({ groupBy: 'day' }, { 'session-1': ['old', 'new'] }).body);
+    },
+  });
+  const store = createOrganizerStore({ fetchImpl, debounceMs: 0 });
+  await store.load();
+
+  store.savePrefs({ ...store.getSnapshot().state.prefs, groupBy: 'workspace' });
+  await store.refreshTags();
+
+  const snapshot = store.getSnapshot();
+  assert.equal(snapshot.state.prefs.groupBy, 'workspace');
+  assert.deepEqual(snapshot.state.tags, { 'session-1': ['old', 'new'] });
+});
+
+test('refreshAgents publishes the root-session counts', async () => {
+  const fetchImpl = fakeFetch({
+    [AGENTS_URL]: () => json({ counts: { 'session-1': { total: 3, running: 2 } } }),
+  });
+  const store = createOrganizerStore({ fetchImpl, debounceMs: 0 });
+
+  await store.refreshAgents();
+  assert.deepEqual(store.getSnapshot().agents, { 'session-1': { total: 3, running: 2 } });
+});
+
+test('a retry after a failed load becomes writable', async () => {
+  let attempts = 0;
+  const fetchImpl = fakeFetch({
+    [STATE_URL]: () => {
+      attempts += 1;
+      return attempts === 1 ? json({}, 503) : json(stateOf().body);
+    },
+  });
+  const store = createOrganizerStore({ fetchImpl, debounceMs: 0 });
+
+  await store.load();
+  assert.equal(store.getSnapshot().writable, false);
+  await store.load();
+  assert.equal(store.getSnapshot().writable, true);
+  assert.equal(store.getSnapshot().loadError, null);
+});

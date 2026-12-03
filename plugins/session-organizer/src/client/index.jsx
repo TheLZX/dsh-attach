@@ -10,15 +10,11 @@
  * and tags live in `~/.dsh/session-organizer/state.json`.
  */
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { emptyState, isObject, normalizeState } from '../shared/document.js';
+import { emptyState } from '../shared/document.js';
+import { store } from './store.js';
 
 const PANEL_ID = 'session-organizer';
 const NS = 'session-organizer';
-const STATE_URL = '/session-organizer/state';
-const PREFS_URL = '/session-organizer/prefs';
-const TAGS_URL = '/session-organizer/tags';
-const AGENTS_URL = '/session-organizer/agents';
-const SAVE_DEBOUNCE_MS = 400;
 
 const en = {
   'panel.label': 'All sessions',
@@ -249,22 +245,6 @@ const STYLE = `
 /** Panel view state that survives opening a session and coming back. */
 const viewState = { query: '', scrollTop: 0, filterTag: null };
 
-const store = {
-  snapshot: { status: 'idle', state: null, error: null, loadError: null, writable: false },
-  listeners: new Set(),
-  subscribe(listener) {
-    store.listeners.add(listener);
-    return () => { store.listeners.delete(listener); };
-  },
-  getSnapshot() {
-    return store.snapshot;
-  },
-  update(patch) {
-    store.snapshot = { ...store.snapshot, ...patch };
-    for (const listener of [...store.listeners]) listener();
-  },
-};
-
 /** @param {string} path @returns {string} */
 function normalizeSlashes(path) {
   return path.replace(/\\/g, '/');
@@ -314,112 +294,6 @@ function dayBucket(timestamp, now) {
   if (timestamp >= today - 86_400_000) return 'yesterday';
   if (timestamp >= today - 7 * 86_400_000) return 'week';
   return 'earlier';
-}
-
-let prefsTimer = null;
-let prefsSaving = false;
-let prefsAgain = false;
-
-/** Persist only the view preferences; tags travel through their own endpoint. */
-async function flushPrefs() {
-  if (prefsSaving) { prefsAgain = true; return; }
-  const prefs = store.getSnapshot().state?.prefs;
-  if (prefs === undefined) return;
-  prefsSaving = true;
-  try {
-    const response = await fetch(PREFS_URL, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prefs }),
-      cache: 'no-store',
-    });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    store.update({ error: null });
-  } catch (error) {
-    store.update({ error: error instanceof Error ? error.message : String(error) });
-  } finally {
-    prefsSaving = false;
-    if (prefsAgain) { prefsAgain = false; void flushPrefs(); }
-  }
-}
-
-/** @param {object} prefs */
-function savePrefs(prefs) {
-  const current = store.getSnapshot().state;
-  if (current === null) return;
-  store.update({ state: { ...current, prefs: { ...prefs } } });
-  if (store.getSnapshot().writable !== true) return;
-  if (prefsTimer !== null) clearTimeout(prefsTimer);
-  prefsTimer = setTimeout(() => { prefsTimer = null; void flushPrefs(); }, SAVE_DEBOUNCE_MS);
-}
-
-/** Load the document once; on failure the page stays read-only. */
-async function loadState() {
-  store.update({ status: 'loading' });
-  try {
-    const response = await fetch(STATE_URL, { cache: 'no-store' });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const body = await response.json();
-    const raw = isObject(body) && isObject(body.state) ? body.state : null;
-    const state = normalizeState(raw);
-    store.update({ status: 'ready', state, writable: true, loadError: null, error: null });
-    if (raw !== null && (body.migrated === true || raw.version !== 2 || Array.isArray(raw.groups))) savePrefs(state.prefs);
-  } catch {
-    store.update({ status: 'ready', state: emptyState(), writable: false, loadError: 'unreachable', error: null });
-  }
-}
-
-/** Refresh tags only, so caller-assigned tags appear when the window regains focus. */
-async function refreshTags() {
-  try {
-    const response = await fetch(STATE_URL, { cache: 'no-store' });
-    if (!response.ok) return;
-    const body = await response.json();
-    const incoming = normalizeState(isObject(body) ? body.state : null);
-    const current = store.getSnapshot().state;
-    if (current === null) return;
-    store.update({ state: { ...current, tags: incoming.tags } });
-  } catch {
-    // A failed refresh keeps the tags already on screen.
-  }
-}
-
-/**
- * Apply one tag operation and publish the Host's answer.
- * @param {string} sessionId
- * @param {{ add?: string[], remove?: string[] }} operation
- * @returns {Promise<string[]>}
- */
-async function changeTags(sessionId, operation) {
-  const response = await fetch(TAGS_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sessionId, ...operation }),
-    cache: 'no-store',
-  });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  const body = await response.json();
-  const tags = Array.isArray(body?.tags) ? body.tags : [];
-  const current = store.getSnapshot().state;
-  if (current !== null) {
-    const nextTags = { ...current.tags };
-    if (tags.length === 0) delete nextTags[sessionId];
-    else nextTags[sessionId] = tags;
-    store.update({ state: { ...current, tags: nextTags } });
-  }
-  return tags;
-}
-
-/** Read root-session subagent counts; an unavailable route leaves the map empty. */
-async function fetchAgentCounts() {
-  try {
-    const response = await fetch(AGENTS_URL, { cache: 'no-store' });
-    if (!response.ok) return null;
-    const body = await response.json();
-    return isObject(body) && isObject(body.counts) ? body.counts : null;
-  } catch {
-    return null;
-  }
 }
 
 /** @param {number} size @returns {import('react').ReactNode} */
@@ -724,22 +598,15 @@ function SessionsPanel({
   const [activeResultId, setActiveResultId] = useState(null);
   const [now, setNow] = useState(() => Date.now());
   const [actionError, setActionError] = useState(null);
-  const [agentCounts, setAgentCounts] = useState({});
   const bodyRef = useRef(null);
 
   useEffect(() => {
-    if (store.getSnapshot().status === 'idle') void loadState();
-    let cancelled = false;
-    const refreshAgents = async () => {
-      const counts = await fetchAgentCounts();
-      if (!cancelled && counts !== null) setAgentCounts(counts);
-    };
-    void refreshAgents();
-    const timer = setInterval(refreshAgents, 15_000);
-    const onFocus = () => { void refreshTags(); void refreshAgents(); };
+    if (store.getSnapshot().status === 'idle') void store.load();
+    void store.refreshAgents();
+    const timer = setInterval(() => { void store.refreshAgents(); }, 15_000);
+    const onFocus = () => { void store.refreshTags(); void store.refreshAgents(); };
     window.addEventListener('focus', onFocus);
     return () => {
-      cancelled = true;
       clearInterval(timer);
       window.removeEventListener('focus', onFocus);
     };
@@ -812,13 +679,13 @@ function SessionsPanel({
         archived,
         pinned: pinnedSet.has(id),
         status: statuses.get(id),
-        agents: agentCounts[id] ?? null,
+        agents: snapshot.agents[id] ?? null,
         now,
       });
     }
     output.sort((left, right) => (Number(right.session.updatedAt) || 0) - (Number(left.session.updatedAt) || 0));
     return { rows: output, archivedHidden };
-  }, [sessions, archivedSet, pinnedSet, workspaceBySession, tags, showArchived, query, filterTag, statuses, agentCounts, now]);
+  }, [sessions, archivedSet, pinnedSet, workspaceBySession, tags, showArchived, query, filterTag, statuses, snapshot.agents, now]);
 
   const tagCounts = useMemo(() => {
     const map = new Map();
@@ -967,10 +834,10 @@ function SessionsPanel({
     const next = new Set(collapsed);
     if (next.has(key)) next.delete(key);
     else next.add(key);
-    savePrefs({ ...prefs, collapsed: [...next] });
+    store.savePrefs({ ...prefs, collapsed: [...next] });
   };
 
-  const updatePrefs = (patch) => savePrefs({ ...prefs, ...patch });
+  const updatePrefs = (patch) => store.savePrefs({ ...prefs, ...patch });
 
   const toggleFilterTag = (tag) => {
     const key = tag.toLowerCase();
@@ -987,7 +854,7 @@ function SessionsPanel({
   const mutateTags = async (sessionId, operation) => {
     setActionError(null);
     try {
-      await changeTags(sessionId, operation);
+      await store.changeTags(sessionId, operation);
     } catch (error) {
       setActionError(errorText(error));
     }
@@ -1199,13 +1066,13 @@ function SessionsPanel({
         {snapshot.loadError !== null && (
           <p className="so-notice muted">
             {t('panel.loadFailed')}{' '}
-            <button type="button" className="so-mini" onClick={() => { void loadState(); }}>{t('panel.retry')}</button>
+            <button type="button" className="so-mini" onClick={() => { void store.load(); }}>{t('panel.retry')}</button>
           </p>
         )}
         {snapshot.error !== null && (
           <p className="so-notice">
             {t('panel.saveFailed', { message: snapshot.error })}{' '}
-            <button type="button" className="so-mini" onClick={() => { void flushPrefs(); }}>{t('panel.retry')}</button>
+            <button type="button" className="so-mini" onClick={() => { void store.flushPrefs(); }}>{t('panel.retry')}</button>
           </p>
         )}
         {actionError !== null && <p className="so-notice">{t('panel.actionFailed', { message: actionError })}</p>}
