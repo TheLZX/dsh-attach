@@ -100,12 +100,14 @@ function renderPanel(snapshot, { list, statuses, workspaces }) {
     selectPanel() {},
   };
   const classes = new Set();
+  const disabled = [];
   let nodes = 0;
   walk(Panel(props), (node) => {
     nodes += 1;
     if (typeof node.props?.className === 'string') classes.add(node.props.className);
+    if (node.props?.disabled === true) disabled.push(node);
   });
-  return { nodes, classes };
+  return { nodes, classes, disabled };
 }
 
 const NOW = Date.now();
@@ -149,6 +151,23 @@ test('the board renders one Session as a card', () => {
   assert.ok(nodes > 5, `the panel rendered only ${nodes} nodes`);
   assert.ok(hasClass(classes, 'so-board'));
   assert.ok(hasClass(classes, 'so-card'));
+});
+
+test('a read-only document disables tag editing and preference controls', () => {
+  const data = fixture();
+  const snapshot = ready({
+    writable: false,
+    state: {
+      version: 2,
+      tags: {},
+      prefs: { archived: false, groupBy: 'tag', collapsed: [], view: 'list' },
+      updatedAt: 1,
+    },
+  });
+  const { disabled } = renderPanel(snapshot, data);
+  assert.ok(disabled.some(node => node.props?.['aria-label'] === 'panel.readOnly'));
+  assert.ok(disabled.some(node => node.props?.type === 'checkbox'));
+  assert.ok(disabled.some(node => node.props?.type === 'button' && node.props?.disabled === true));
 });
 
 test('the list view renders a tagged, agent-running row', () => {

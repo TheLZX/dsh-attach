@@ -96,10 +96,13 @@ export function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs 
 
   /** @param {object} prefs */
   function savePrefs(prefs) {
+    // A document that could not be read must not appear editable: do not
+    // mutate the local state either, or the change would be silently lost on
+    // the next load.
+    if (snapshot.writable !== true) return;
     const current = snapshot.state;
     if (current === null) return;
     update({ state: { ...current, prefs: { ...prefs } } });
-    if (snapshot.writable !== true) return;
     if (prefsTimer !== null) clearTimeout(prefsTimer);
     prefsTimer = setTimeout(() => { prefsTimer = null; void flushPrefs(); }, debounceMs);
   }
@@ -141,6 +144,9 @@ export function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs 
    * @returns {Promise<string[]>}
    */
   async function changeTags(sessionId, operation) {
+    if (snapshot.writable !== true) {
+      throw new Error('the session document is read-only');
+    }
     const response = await fetchImpl(TAGS_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

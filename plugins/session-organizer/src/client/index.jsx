@@ -60,6 +60,7 @@ const en = {
   'panel.done': 'Done',
   'panel.removeTag': 'Remove tag {tag}',
   'panel.tag': 'Tag',
+  'panel.readOnly': 'Read-only',
   'panel.needs': 'Needs you',
   'panel.active': 'Active',
   'panel.pinned': 'Pinned',
@@ -68,7 +69,7 @@ const en = {
   'panel.noMatch': 'No session matches this filter.',
   'panel.loading': 'Loading…',
   'panel.retry': 'Retry',
-  'panel.loadFailed': 'Sessions could not be loaded; tags stay in this page until it closes.',
+  'panel.loadFailed': 'Sessions could not be loaded; this page is read-only.',
   'panel.saveFailed': 'View preferences could not be saved: {message}',
   'panel.actionFailed': 'Action failed: {message}',
   'panel.pin': 'Pin',
@@ -119,6 +120,7 @@ const zh = {
   'panel.done': '完成',
   'panel.removeTag': '移除标签 {tag}',
   'panel.tag': '标签',
+  'panel.readOnly': '只读',
   'panel.needs': '等待你处理',
   'panel.active': '进行中',
   'panel.pinned': '已固定',
@@ -127,7 +129,7 @@ const zh = {
   'panel.noMatch': '没有匹配的会话。',
   'panel.loading': '正在加载…',
   'panel.retry': '重试',
-  'panel.loadFailed': '无法加载会话；标签只保存在当前页面。',
+  'panel.loadFailed': '无法加载会话；当前页面为只读。',
   'panel.saveFailed': '视图偏好保存失败：{message}',
   'panel.actionFailed': '操作失败：{message}',
   'panel.pin': '固定',
@@ -295,7 +297,7 @@ function ArchiveGlyph() {
 }
 
 /** One session row. */
-function SessionRow({ row, t, current, highlight = false, handlers, onFilterTag, filterTag }) {
+function SessionRow({ row, t, current, highlight = false, handlers, onFilterTag, filterTag, readOnly = false }) {
   const status = row.status;
   const ownRunning = status?.running === true || row.session.running === true;
   const agentsRunning = (row.agents?.running ?? 0) > 0;
@@ -363,7 +365,10 @@ function SessionRow({ row, t, current, highlight = false, handlers, onFilterTag,
       <span className="so-rowTime">{relativeTime(row.session.updatedAt, row.now)}</span>
       <span className="so-rowActions" onClick={(event) => { event.stopPropagation(); }}
         onKeyDown={(event) => { event.stopPropagation(); }}>
-        <button type="button" className="so-iconButton" title={t('panel.tag')} aria-label={t('panel.tag')}
+        <button type="button" className="so-iconButton"
+          title={readOnly ? t('panel.readOnly') : t('panel.tag')}
+          aria-label={readOnly ? t('panel.readOnly') : t('panel.tag')}
+          disabled={readOnly}
           onClick={() => { handlers.onEditTags(row.id); }}>
           <TagGlyph />
         </button>
@@ -472,6 +477,7 @@ function SessionsPanel({
   openSession, pinSession, unpinSession, archiveSession, unarchiveSession, selectPanel,
 }) {
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  const readOnly = snapshot.writable !== true;
   const list = useSessions(state => state);
   const statuses = useSessionStatus(state => state);
   const archivedSessionIds = useWorkspaces(state => state.archivedSessionIds);
@@ -647,7 +653,7 @@ function SessionsPanel({
     onOpen: id => {
       try { openSession(id); } catch (error) { setActionError(errorText(error)); }
     },
-    onEditTags: id => { setTagEditor(current => (current === id ? null : id)); },
+    onEditTags: id => { if (!readOnly) setTagEditor(current => (current === id ? null : id)); },
     onPin: id => { void runAction(pinSession, id); },
     onUnpin: id => { void runAction(unpinSession, id); },
     onArchive: id => { void archiveOne(id); },
@@ -694,8 +700,9 @@ function SessionsPanel({
         handlers={handlers}
         onFilterTag={toggleFilterTag}
         filterTag={filterTag}
+        readOnly={readOnly}
       />
-      {tagEditor === row.id && (
+      {!readOnly && tagEditor === row.id && (
         <TagEditor
           sessionId={row.id}
           tags={row.tags}
@@ -754,7 +761,7 @@ function SessionsPanel({
             />
           </div>
           <label className="so-check">
-            <input type="checkbox" checked={showArchived}
+            <input type="checkbox" checked={showArchived} disabled={readOnly}
               onChange={(event) => { updatePrefs({ archived: event.target.checked }); }} />
             {t('panel.showArchived')}
           </label>
@@ -773,6 +780,7 @@ function SessionsPanel({
                 <button key={value} type="button"
                   className={`so-segmentButton${active ? ' active' : ''}`}
                   aria-pressed={active}
+                  disabled={readOnly}
                   onClick={() => {
                     if (value === 'board') updatePrefs({ view: 'board' });
                     else updatePrefs({ view: 'list', groupBy: value });

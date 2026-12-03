@@ -48,6 +48,9 @@ test('a failed load leaves the document read-only and blocks writes', async () =
   await store.flushPrefs();
   await delay(10);
   assert.equal(fetchImpl.calls.length, 1, 'only the failed GET was attempted');
+  assert.equal(store.getSnapshot().state.prefs.archived, false, 'local prefs stayed untouched');
+  await assert.rejects(store.changeTags('session-1', { add: ['x'] }), /read-only/);
+  assert.equal(fetchImpl.calls.length, 1, 'the tag write never reached the Host');
 });
 
 test('a legacy load repairs preferences through the prefs endpoint', async () => {
