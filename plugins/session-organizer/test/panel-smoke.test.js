@@ -119,7 +119,8 @@ function renderPanel(snapshot, { list, statuses, workspaces }, options = {}) {
       || node.props['aria-expanded'] !== undefined
       || node.props['aria-pressed'] !== undefined
       || node.props.children === 'panel.openTimeline'
-      || node.props['aria-label'] === 'panel.readOnly')) {
+      || node.props['aria-label'] === 'panel.readOnly'
+      || node.props['aria-label'] === 'panel.tag')) {
       controls.push(node);
     }
   });
@@ -176,6 +177,8 @@ test('the board renders one Session as a card', () => {
   assert.ok(nodes > 5, `the panel rendered only ${nodes} nodes`);
   assert.ok(hasClass(classes, 'so-board'));
   assert.ok(hasClass(classes, 'so-card'));
+  const { controls } = renderPanel(ready(), data);
+  assert.ok(controls.some(node => node.props?.['aria-label'] === 'panel.tag'), 'board card offers tag editing');
 });
 
 test('a read-only document blocks tag editing but keeps browsing', () => {
@@ -203,6 +206,8 @@ test('a read-only document blocks tag editing but keeps browsing', () => {
   const board = renderPanel(ready({ writable: false }), fixture({ extraOld: true }));
   const timeline = board.controls.find(node => node.props?.children === 'panel.openTimeline');
   assert.notEqual(timeline?.props?.disabled, true, 'Open timeline stays usable');
+  const boardTag = board.controls.find(node => node.props?.['aria-label'] === 'panel.readOnly');
+  assert.equal(boardTag?.props?.disabled, true, 'board tag editing stays blocked');
 });
 
 test('a multi-tag Session renders exactly one tag editor in Tags view', () => {
@@ -231,6 +236,14 @@ test('a collapsed section cannot claim the tag editor', () => {
   });
   const { tagEditors } = renderPanel(snapshot, data, { initialState: { 2: 'session-1' } });
   assert.equal(tagEditors, 1);
+});
+
+test('the tag-limit notice renders', () => {
+  const { classes } = renderPanel(ready(), fixture(), {
+    initialState: { 6: 'Tag limit reached; 1 tag was not added.' },
+  });
+  assert.ok(hasClass(classes, 'so-notice'));
+  assert.ok(hasClass(classes, 'muted'));
 });
 
 test('the list view renders a tagged, agent-running row', () => {

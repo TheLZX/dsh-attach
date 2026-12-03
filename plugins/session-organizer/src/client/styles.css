@@ -97,6 +97,7 @@
 .so-cardHint { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:10.5px; color:var(--dsw-alias-label-secondary); }
 .so-cardTime { flex:none; font-size:10.5px; color:var(--dsw-alias-label-secondary); font-variant-numeric:tabular-nums; }
 .so-cardPin { flex:none; font-size:10px; color:var(--dsw-alias-brand-primary); }
+.so-cardTag { flex:none; }
 .so-agentBadge { flex:none; padding:0 5px; height:16px; line-height:14px; border:1px solid var(--dsw-alias-border-l1); border-radius:999px; font-size:10px; color:var(--dsw-alias-label-secondary); font-variant-numeric:tabular-nums; }
 .so-agentBadge.on { border-color:var(--dsw-alias-brand-primary); color:var(--dsw-alias-brand-primary); }
 .so-summaryCard { flex:none; display:flex; flex-direction:column; gap:8px; padding:12px; border:1px dashed var(--dsw-alias-border-l2); border-radius:8px; color:var(--dsw-alias-label-secondary); font-size:12px; }

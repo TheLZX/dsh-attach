@@ -56,7 +56,8 @@ const en = {
   'panel.filters': 'Filters',
   'panel.open': 'Open',
   'panel.noTags': 'No tags yet',
-  'panel.tipTagsShort': 'No tags yet — click the tag icon on a row to add one.',
+  'panel.tipTagsShort': 'No tags yet — click the tag icon on a session to add one.',
+  'panel.tipTagsReadOnly': 'No tags yet — tag editing is disabled while the organizer document is unavailable.',
   'panel.clearFilters': 'Clear',
   'panel.noTagMatch': 'No sessions tagged #{tag}',
   'panel.addTag': 'Add',
@@ -117,7 +118,8 @@ const zh = {
   'panel.filters': '筛选',
   'panel.open': '打开',
   'panel.noTags': '还没有标签',
-  'panel.tipTagsShort': '还没有标签——点会话行上的标签图标添加。',
+  'panel.tipTagsShort': '还没有标签——点会话上的标签图标添加。',
+  'panel.tipTagsReadOnly': '还没有标签——organizer 文档不可用，标签编辑已禁用。',
   'panel.clearFilters': '清除',
   'panel.noTagMatch': '没有标签为 #{tag} 的会话',
   'panel.addTag': '添加',
@@ -387,7 +389,7 @@ function SessionRow({ row, t, current, highlight = false, handlers, onFilterTag,
 }
 
 /** One board card. */
-function BoardCard({ row, t, tone, onOpen, onFilterTag, filterTag }) {
+function BoardCard({ row, t, tone, onOpen, onFilterTag, filterTag, onEditTags, readOnly = false }) {
   const hint = sessionHint(row);
   return (
     <div
@@ -426,6 +428,14 @@ function BoardCard({ row, t, tone, onOpen, onFilterTag, filterTag }) {
         )}
         <span className="so-cardTime">{relativeTime(row.session.updatedAt, row.now)}</span>
         {row.pinned && <span className="so-cardPin" title={t('panel.pinned')}>◆</span>}
+        <button type="button" className="so-iconButton so-cardTag"
+          title={readOnly ? t('panel.readOnly') : t('panel.tag')}
+          aria-label={readOnly ? t('panel.readOnly') : t('panel.tag')}
+          disabled={readOnly}
+          onClick={(event) => { event.stopPropagation(); onEditTags(row.id); }}
+          onKeyDown={(event) => { event.stopPropagation(); }}>
+          <TagGlyph />
+        </button>
       </div>
     </div>
   );
@@ -790,7 +800,7 @@ function SessionsPanel({
             })}
           </div>
           {tagCounts.length === 0
-            ? <span className="so-hint">{t('panel.tipTagsShort')}</span>
+            ? <span className="so-hint">{t(readOnly ? 'panel.tipTagsReadOnly' : 'panel.tipTagsShort')}</span>
             : (
               <div className="so-tagFilter">
                 <span className="so-filterLabel">{t('panel.tags')}</span>
@@ -842,8 +852,17 @@ function SessionsPanel({
                   ? (
                     <>
                       {(column.pinned ?? []).map(row => (
-                        <BoardCard key={row.id} row={row} t={t} tone={column.tone}
-                          onOpen={handlers.onOpen} onFilterTag={toggleFilterTag} filterTag={filterTag} />
+                        <Fragment key={row.id}>
+                          <BoardCard row={row} t={t} tone={column.tone} onOpen={handlers.onOpen}
+                            onFilterTag={toggleFilterTag} filterTag={filterTag}
+                            onEditTags={handlers.onEditTags} readOnly={readOnly} />
+                          {!readOnly && tagEditor === row.id && (
+                            <TagEditor sessionId={row.id} tags={row.tags} t={t}
+                              onAdd={(id, tag) => mutateTags(id, { add: [tag] })}
+                              onRemove={(id, tag) => mutateTags(id, { remove: [tag] })}
+                              onClose={() => { setTagEditor(null); }} />
+                          )}
+                        </Fragment>
                       ))}
                       {column.rest > 0 && (
                         <div className="so-summaryCard">
@@ -860,8 +879,17 @@ function SessionsPanel({
                   : column.rows.length === 0
                     ? <p className="so-columnEmpty">{t('panel.nothing')}</p>
                     : column.rows.map(row => (
-                      <BoardCard key={row.id} row={row} t={t} tone={column.tone}
-                        onOpen={handlers.onOpen} onFilterTag={toggleFilterTag} filterTag={filterTag} />
+                      <Fragment key={row.id}>
+                        <BoardCard row={row} t={t} tone={column.tone} onOpen={handlers.onOpen}
+                          onFilterTag={toggleFilterTag} filterTag={filterTag}
+                          onEditTags={handlers.onEditTags} readOnly={readOnly} />
+                        {!readOnly && tagEditor === row.id && (
+                          <TagEditor sessionId={row.id} tags={row.tags} t={t}
+                            onAdd={(id, tag) => mutateTags(id, { add: [tag] })}
+                            onRemove={(id, tag) => mutateTags(id, { remove: [tag] })}
+                            onClose={() => { setTagEditor(null); }} />
+                        )}
+                      </Fragment>
                     ))}
               </div>
             </section>
