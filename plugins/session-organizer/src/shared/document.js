@@ -64,8 +64,18 @@ export function viewOf(prefs) {
   return isObject(prefs) && prefs.view === 'list' ? 'list' : 'board';
 }
 
-/** Day buckets, in Timeline order. */
-export const DAY_BUCKETS = Object.freeze(['today', 'yesterday', 'week', 'earlier']);
+/**
+ * Day buckets in Timeline order. `startOffsetMs` is the earliest age relative
+ * to local midnight that still belongs to the bucket.
+ */
+export const DAY_BUCKET_TABLE = Object.freeze([
+  Object.freeze({ key: 'today', startOffsetMs: 0 }),
+  Object.freeze({ key: 'yesterday', startOffsetMs: -86_400_000 }),
+  Object.freeze({ key: 'week', startOffsetMs: -7 * 86_400_000 }),
+  Object.freeze({ key: 'earlier', startOffsetMs: -Infinity }),
+]);
+
+export const DAY_BUCKETS = Object.freeze(DAY_BUCKET_TABLE.map(bucket => bucket.key));
 
 /** @param {string} bucket @returns {string} */
 export function daySectionKey(bucket) {
@@ -73,7 +83,7 @@ export function daySectionKey(bucket) {
 }
 
 /** The collapse keys a fresh document starts with. */
-export const DEFAULT_COLLAPSED = Object.freeze([daySectionKey('earlier')]);
+export const DEFAULT_COLLAPSED = Object.freeze([daySectionKey(DAY_BUCKETS[DAY_BUCKETS.length - 1])]);
 
 /** @param {unknown} value @returns {value is Record<string, unknown>} */
 export function isObject(value) {

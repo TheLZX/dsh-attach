@@ -10,8 +10,8 @@
  * counting to `src/host/agents.js`.
  *
  * Callers in this Host may inject `sessionOrganizerTags` and call
- * `add(sessionId, tags)`, `remove(sessionId, tags)`, `set(sessionId, tags)`,
- * or `get(sessionId)`.
+ * `change(sessionId, operation)`, `add(sessionId, tags)`,
+ * `remove(sessionId, tags)`, `set(sessionId, tags)`, or `get(sessionId)`.
  */
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -289,7 +289,7 @@ export function apply(ctx) {
      * @returns {Promise<{ tags: string[], dropped: number }>}
      */
     change(sessionId, operation) {
-      return applyTags({ sessionId, ...operation });
+      return applyTags({ ...operation, sessionId });
     },
     /** @param {string} sessionId @param {string[]} tags @returns {Promise<{ tags: string[], dropped: number }>} */
     add(sessionId, tags) {

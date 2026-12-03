@@ -7,7 +7,7 @@
  * pin the partitioning so a view change cannot silently move a Session.
  */
 
-import { DAY_BUCKETS, daySectionKey, tagKey } from '../shared/document.js';
+import { DAY_BUCKET_TABLE, DAY_BUCKETS, daySectionKey, tagKey } from '../shared/document.js';
 import { isSubagentSession, workspaceIdOf } from '../shared/session.js';
 
 /** @param {unknown} value @returns {string} */
@@ -88,11 +88,11 @@ export function isVisibleSession(sessionId, archived, showArchived) {
 export function dayBucket(timestamp, now) {
   const start = new Date(now);
   start.setHours(0, 0, 0, 0);
-  const today = start.getTime();
-  if (timestamp >= today) return 'today';
-  if (timestamp >= today - 86_400_000) return 'yesterday';
-  if (timestamp >= today - 7 * 86_400_000) return 'week';
-  return 'earlier';
+  const age = timestamp - start.getTime();
+  for (const bucket of DAY_BUCKET_TABLE) {
+    if (age >= bucket.startOffsetMs) return bucket.key;
+  }
+  return DAY_BUCKET_TABLE[DAY_BUCKET_TABLE.length - 1].key;
 }
 
 /**

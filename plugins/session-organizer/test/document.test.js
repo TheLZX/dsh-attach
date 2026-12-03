@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  DAY_BUCKET_TABLE,
   DAY_BUCKETS,
   DEFAULT_COLLAPSED,
   GROUP_BY,
@@ -179,4 +180,9 @@ test('isValidSessionId uses the shared 200-character limit', () => {
   assert.equal(isValidSessionId('x'.repeat(201)), false);
   assert.equal(isValidSessionId(''), false);
   assert.equal(isValidSessionId(5), false);
+});
+
+test('the day bucket table is the one ordered source', () => {
+  assert.deepEqual(DAY_BUCKET_TABLE.map(bucket => bucket.key), [...DAY_BUCKETS]);
+  assert.equal(DEFAULT_COLLAPSED[0], daySectionKey(DAY_BUCKETS[DAY_BUCKETS.length - 1]));
 });

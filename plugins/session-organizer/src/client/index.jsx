@@ -12,6 +12,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { TIMELINE_GROUP, VIEW_OPTIONS, emptyState, tagKey, viewOf } from '../shared/document.js';
 import { archiveSessionWithConfirmation } from './session-actions.js';
+import { tagLimitNotice } from './tag-notice.js';
 import { store } from './store.js';
 import STYLE from './styles.css';
 import {
@@ -623,7 +624,7 @@ function SessionsPanel({
     setTagNotice(null);
     try {
       const result = await store.changeTags(sessionId, operation);
-      if (result.dropped > 0) setTagNotice(t('panel.tagLimit', { count: result.dropped }));
+      setTagNotice(tagLimitNotice(result.dropped, t));
     } catch (error) {
       setActionError(errorText(error));
     }
@@ -696,6 +697,28 @@ function SessionsPanel({
     element?.scrollIntoView({ block: 'nearest' });
   }, [activeResultId]);
 
+  const renderTagEditor = (row) => (
+    !readOnly && tagEditor === row.id ? (
+      <TagEditor
+        sessionId={row.id}
+        tags={row.tags}
+        t={t}
+        onAdd={(id, tag) => mutateTags(id, { add: [tag] })}
+        onRemove={(id, tag) => mutateTags(id, { remove: [tag] })}
+        onClose={() => { setTagEditor(null); }}
+      />
+    ) : null
+  );
+
+  const renderBoardCard = (row, tone) => (
+    <Fragment key={row.id}>
+      <BoardCard row={row} t={t} tone={tone} onOpen={handlers.onOpen}
+        onFilterTag={toggleFilterTag} filterTag={filterTag}
+        onEditTags={handlers.onEditTags} readOnly={readOnly} />
+      {renderTagEditor(row)}
+    </Fragment>
+  );
+
   // A Session can appear in more than one section (Tags view repeats a row
   // per tag); the editor must render once per render pass.
   const editorHosts = new Set();
@@ -714,16 +737,7 @@ function SessionsPanel({
           filterTag={filterTag}
           readOnly={readOnly}
         />
-        {showEditor && (
-          <TagEditor
-            sessionId={row.id}
-            tags={row.tags}
-            t={t}
-            onAdd={(id, tag) => mutateTags(id, { add: [tag] })}
-            onRemove={(id, tag) => mutateTags(id, { remove: [tag] })}
-            onClose={() => { setTagEditor(null); }}
-          />
-        )}
+        {showEditor && renderTagEditor(row)}
       </Fragment>
     );
   });
@@ -851,19 +865,7 @@ function SessionsPanel({
                 {column.summary
                   ? (
                     <>
-                      {(column.pinned ?? []).map(row => (
-                        <Fragment key={row.id}>
-                          <BoardCard row={row} t={t} tone={column.tone} onOpen={handlers.onOpen}
-                            onFilterTag={toggleFilterTag} filterTag={filterTag}
-                            onEditTags={handlers.onEditTags} readOnly={readOnly} />
-                          {!readOnly && tagEditor === row.id && (
-                            <TagEditor sessionId={row.id} tags={row.tags} t={t}
-                              onAdd={(id, tag) => mutateTags(id, { add: [tag] })}
-                              onRemove={(id, tag) => mutateTags(id, { remove: [tag] })}
-                              onClose={() => { setTagEditor(null); }} />
-                          )}
-                        </Fragment>
-                      ))}
+                      {(column.pinned ?? []).map(row => renderBoardCard(row, column.tone))}
                       {column.rest > 0 && (
                         <div className="so-summaryCard">
                           <span>{t('panel.earlierSummary', { count: column.rest })}</span>
@@ -878,19 +880,7 @@ function SessionsPanel({
                   )
                   : column.rows.length === 0
                     ? <p className="so-columnEmpty">{t('panel.nothing')}</p>
-                    : column.rows.map(row => (
-                      <Fragment key={row.id}>
-                        <BoardCard row={row} t={t} tone={column.tone} onOpen={handlers.onOpen}
-                          onFilterTag={toggleFilterTag} filterTag={filterTag}
-                          onEditTags={handlers.onEditTags} readOnly={readOnly} />
-                        {!readOnly && tagEditor === row.id && (
-                          <TagEditor sessionId={row.id} tags={row.tags} t={t}
-                            onAdd={(id, tag) => mutateTags(id, { add: [tag] })}
-                            onRemove={(id, tag) => mutateTags(id, { remove: [tag] })}
-                            onClose={() => { setTagEditor(null); }} />
-                        )}
-                      </Fragment>
-                    ))}
+                    : column.rows.map(row => renderBoardCard(row, column.tone))}
               </div>
             </section>
           ))}

@@ -60,11 +60,17 @@ var VIEW_OPTIONS = Object.freeze([
 function viewOf(prefs) {
   return isObject(prefs) && prefs.view === "list" ? "list" : "board";
 }
-var DAY_BUCKETS = Object.freeze(["today", "yesterday", "week", "earlier"]);
+var DAY_BUCKET_TABLE = Object.freeze([
+  Object.freeze({ key: "today", startOffsetMs: 0 }),
+  Object.freeze({ key: "yesterday", startOffsetMs: -864e5 }),
+  Object.freeze({ key: "week", startOffsetMs: -7 * 864e5 }),
+  Object.freeze({ key: "earlier", startOffsetMs: -Infinity })
+]);
+var DAY_BUCKETS = Object.freeze(DAY_BUCKET_TABLE.map((bucket) => bucket.key));
 function daySectionKey(bucket) {
   return `day:${bucket}`;
 }
-var DEFAULT_COLLAPSED = Object.freeze([daySectionKey("earlier")]);
+var DEFAULT_COLLAPSED = Object.freeze([daySectionKey(DAY_BUCKETS[DAY_BUCKETS.length - 1])]);
 function isObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -162,6 +168,11 @@ async function archiveSessionWithConfirmation(id, { archiveSession, confirm, t }
       return { archived: false, error: next };
     }
   }
+}
+
+// src/client/tag-notice.js
+function tagLimitNotice(dropped, t) {
+  return Number.isFinite(dropped) && dropped > 0 ? t("panel.tagLimit", { count: dropped }) : null;
 }
 
 // src/shared/routes.js
@@ -375,11 +386,11 @@ function isVisibleSession(sessionId, archived, showArchived) {
 function dayBucket(timestamp, now) {
   const start = new Date(now);
   start.setHours(0, 0, 0, 0);
-  const today = start.getTime();
-  if (timestamp >= today) return "today";
-  if (timestamp >= today - 864e5) return "yesterday";
-  if (timestamp >= today - 7 * 864e5) return "week";
-  return "earlier";
+  const age = timestamp - start.getTime();
+  for (const bucket of DAY_BUCKET_TABLE) {
+    if (age >= bucket.startOffsetMs) return bucket.key;
+  }
+  return DAY_BUCKET_TABLE[DAY_BUCKET_TABLE.length - 1].key;
 }
 function selectSessions(list) {
   const ids = Array.isArray(list?.ids) ? list.ids : [];
@@ -1229,7 +1240,7 @@ function SessionsPanel({
     setTagNotice(null);
     try {
       const result = await store.changeTags(sessionId, operation);
-      if (result.dropped > 0) setTagNotice(t("panel.tagLimit", { count: result.dropped }));
+      setTagNotice(tagLimitNotice(result.dropped, t));
     } catch (error) {
       setActionError(errorText(error));
     }
@@ -1306,6 +1317,35 @@ function SessionsPanel({
     const element = bodyRef.current.querySelector(`[data-session-id="${CSS.escape(activeResultId)}"]`);
     element?.scrollIntoView({ block: "nearest" });
   }, [activeResultId]);
+  const renderTagEditor = (row) => !readOnly && tagEditor === row.id ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+    TagEditor,
+    {
+      sessionId: row.id,
+      tags: row.tags,
+      t,
+      onAdd: (id, tag) => mutateTags(id, { add: [tag] }),
+      onRemove: (id, tag) => mutateTags(id, { remove: [tag] }),
+      onClose: () => {
+        setTagEditor(null);
+      }
+    }
+  ) : null;
+  const renderBoardCard = (row, tone) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_react.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+      BoardCard,
+      {
+        row,
+        t,
+        tone,
+        onOpen: handlers.onOpen,
+        onFilterTag: toggleFilterTag,
+        filterTag,
+        onEditTags: handlers.onEditTags,
+        readOnly
+      }
+    ),
+    renderTagEditor(row)
+  ] }, row.id);
   const editorHosts = /* @__PURE__ */ new Set();
   const renderRows = (rowList, highlightId = null, hidden = false) => rowList.map((row) => {
     const showEditor = !readOnly && !hidden && tagEditor === row.id && !editorHosts.has(row.id);
@@ -1324,19 +1364,7 @@ function SessionsPanel({
           readOnly
         }
       ),
-      showEditor && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        TagEditor,
-        {
-          sessionId: row.id,
-          tags: row.tags,
-          t,
-          onAdd: (id, tag) => mutateTags(id, { add: [tag] }),
-          onRemove: (id, tag) => mutateTags(id, { remove: [tag] }),
-          onClose: () => {
-            setTagEditor(null);
-          }
-        }
-      )
+      showEditor && renderTagEditor(row)
     ] }, row.id);
   });
   const selectedTagLabel = filterTag === null ? "" : tagCounts.find(([key]) => key === filterTag)?.[1].label ?? filterTag;
@@ -1453,34 +1481,7 @@ function SessionsPanel({
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "so-columnCount", children: column.rows.length })
       ] }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "so-columnBody", children: column.summary ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-        (column.pinned ?? []).map((row) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_react.Fragment, { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-            BoardCard,
-            {
-              row,
-              t,
-              tone: column.tone,
-              onOpen: handlers.onOpen,
-              onFilterTag: toggleFilterTag,
-              filterTag,
-              onEditTags: handlers.onEditTags,
-              readOnly
-            }
-          ),
-          !readOnly && tagEditor === row.id && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-            TagEditor,
-            {
-              sessionId: row.id,
-              tags: row.tags,
-              t,
-              onAdd: (id, tag) => mutateTags(id, { add: [tag] }),
-              onRemove: (id, tag) => mutateTags(id, { remove: [tag] }),
-              onClose: () => {
-                setTagEditor(null);
-              }
-            }
-          )
-        ] }, row.id)),
+        (column.pinned ?? []).map((row) => renderBoardCard(row, column.tone)),
         column.rest > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "so-summaryCard", children: [
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: t("panel.earlierSummary", { count: column.rest }) }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
@@ -1496,34 +1497,7 @@ function SessionsPanel({
           )
         ] }),
         column.rows.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "so-columnEmpty", children: t("panel.nothing") })
-      ] }) : column.rows.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "so-columnEmpty", children: t("panel.nothing") }) : column.rows.map((row) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_react.Fragment, { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-          BoardCard,
-          {
-            row,
-            t,
-            tone: column.tone,
-            onOpen: handlers.onOpen,
-            onFilterTag: toggleFilterTag,
-            filterTag,
-            onEditTags: handlers.onEditTags,
-            readOnly
-          }
-        ),
-        !readOnly && tagEditor === row.id && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-          TagEditor,
-          {
-            sessionId: row.id,
-            tags: row.tags,
-            t,
-            onAdd: (id, tag) => mutateTags(id, { add: [tag] }),
-            onRemove: (id, tag) => mutateTags(id, { remove: [tag] }),
-            onClose: () => {
-              setTagEditor(null);
-            }
-          }
-        )
-      ] }, row.id)) })
+      ] }) : column.rows.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "so-columnEmpty", children: t("panel.nothing") }) : column.rows.map((row) => renderBoardCard(row, column.tone)) })
     ] }, column.key)) }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
       "div",
       {

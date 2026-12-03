@@ -131,6 +131,18 @@ test('a session id over the shared limit is a 400', async (t) => {
   assert.equal(result.status, 400);
 });
 
+test('change cannot override the target session', async (t) => {
+  useHome(t);
+  const { routes, provided } = harness();
+  await call(routes, TAGS_PATH, 'POST', { sessionId: 'session-a', add: ['a'] });
+  await call(routes, TAGS_PATH, 'POST', { sessionId: 'session-b', add: ['b'] });
+  const service = provided.get('sessionOrganizerTags');
+
+  assert.deepEqual(await service.change('session-a', { sessionId: 'session-b', set: [] }), { tags: [], dropped: 0 });
+  assert.deepEqual(await service.get('session-a'), []);
+  assert.deepEqual(await service.get('session-b'), ['b']);
+});
+
 test('malformed JSON is a 400', async (t) => {
   useHome(t);
   const { routes } = harness();
