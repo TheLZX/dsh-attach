@@ -26,6 +26,23 @@ export function basename(path) {
   return parts.length === 0 ? path : parts[parts.length - 1];
 }
 
+/** @param {string} path @returns {string} */
+export function displayPath(path) {
+  return normalizeSlashes(path).replace(/^\/(?:Users|home)\/[^/]+/, '~');
+}
+
+/**
+ * The one-line location hint for a row or card: workspace title or basename,
+ * otherwise the shortened cwd.
+ * @param {object} row
+ * @returns {string}
+ */
+export function sessionHint(row) {
+  return row.workspace
+    ? String(row.workspace.title || basename(row.workspace.path ?? ''))
+    : displayPath(row.cwd);
+}
+
 /** Whether a row's own turn or any of its subagents is running. */
 export function rowRunning(row) {
   return row.status?.running === true

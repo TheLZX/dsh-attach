@@ -8,8 +8,10 @@ import {
   buildStream,
   buildTagCounts,
   dayBucket,
+  displayPath,
   rowRunning,
   rowState,
+  sessionHint,
 } from '../src/client/derive.js';
 
 const NOW = new Date(2026, 11, 3, 12, 0, 0).getTime();
@@ -207,4 +209,11 @@ test('buildStream with no grouping returns one flat section', () => {
   assert.equal(sections.length, 1);
   assert.equal(sections[0].key, 'all');
   assert.deepEqual(sections[0].rows.map(row => row.id), ['a', 'b']);
+});
+
+test('sessionHint prefers the workspace title, then its basename, then the cwd', () => {
+  assert.equal(sessionHint({ workspace: { title: 'WS', path: '/ws' }, cwd: '/x' }), 'WS');
+  assert.equal(sessionHint({ workspace: { path: '/ws' }, cwd: '/x' }), 'ws');
+  assert.equal(sessionHint({ workspace: null, cwd: '/Users/me/x' }), '~/x');
+  assert.equal(displayPath('/home/me/x'), '~/x');
 });

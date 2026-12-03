@@ -147,10 +147,5 @@ export function normalizeState(value) {
 
 /** @returns {object} a fresh document with independent arrays. */
 export function emptyState() {
-  return {
-    version: 2,
-    tags: {},
-    prefs: { archived: false, groupBy: 'day', collapsed: [...DEFAULT_COLLAPSED], view: 'board' },
-    updatedAt: 0,
-  };
+  return { version: 2, tags: {}, prefs: normalizePrefs(undefined), updatedAt: 0 };
 }

@@ -102,12 +102,7 @@ function normalizeState(value) {
   };
 }
 function emptyState() {
-  return {
-    version: 2,
-    tags: {},
-    prefs: { archived: false, groupBy: "day", collapsed: [...DEFAULT_COLLAPSED], view: "board" },
-    updatedAt: 0
-  };
+  return { version: 2, tags: {}, prefs: normalizePrefs(void 0), updatedAt: 0 };
 }
 
 // src/shared/session.js
@@ -302,6 +297,12 @@ function normalizeSlashes(path) {
 function basename(path) {
   const parts = normalizeSlashes(path).split("/").filter((part) => part !== "");
   return parts.length === 0 ? path : parts[parts.length - 1];
+}
+function displayPath(path) {
+  return normalizeSlashes(path).replace(/^\/(?:Users|home)\/[^/]+/, "~");
+}
+function sessionHint(row) {
+  return row.workspace ? String(row.workspace.title || basename(row.workspace.path ?? "")) : displayPath(row.cwd);
 }
 function rowRunning(row) {
   return row.status?.running === true || row.session.running === true || (row.agents?.running ?? 0) > 0;
@@ -639,9 +640,6 @@ var viewState = {
   scrollTop: 0,
   filterTag: null
 };
-function displayPath(path) {
-  return normalizeSlashes(path).replace(/^\/(?:Users|home)\/[^/]+/, "~");
-}
 function relativeTime(timestamp, now) {
   const value = Number.isFinite(timestamp) ? timestamp : 0;
   if (value <= 0) return "";
@@ -769,7 +767,7 @@ function SessionRow({ row, t, current, highlight = false, handlers, onFilterTag,
   const agentsRunning = (row.agents?.running ?? 0) > 0;
   const dotClass = state === "needs" ? "pending" : state === "running" ? ownRunning ? "running" : "agents" : state === "unread" ? "unread" : "";
   const indicator = dotClass === "pending" ? t("panel.needs") : dotClass === "running" ? t("panel.active") : dotClass === "agents" ? t("panel.agentsRunning") : dotClass === "unread" ? t("panel.unread") : "";
-  const hint = row.workspace !== null && row.workspace !== void 0 ? String(row.workspace.title || basename(row.workspace.path ?? "")) : displayPath(row.cwd);
+  const hint = sessionHint(row);
   const shownTags = row.tags.slice(0, 3);
   const overflow = row.tags.length - shownTags.length;
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
@@ -915,7 +913,7 @@ function SessionRow({ row, t, current, highlight = false, handlers, onFilterTag,
   );
 }
 function BoardCard({ row, t, tone, onOpen, onFilterTag, filterTag }) {
-  const hint = row.workspace !== null && row.workspace !== void 0 ? String(row.workspace.title || basename(row.workspace.path ?? "")) : displayPath(row.cwd);
+  const hint = sessionHint(row);
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
     "div",
     {

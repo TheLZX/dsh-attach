@@ -16,14 +16,14 @@ import { archiveSessionWithConfirmation } from './session-actions.js';
 import { store } from './store.js';
 import STYLE from './styles.css';
 import {
-  basename,
   buildAttention,
   buildBoard,
   buildRows,
   buildStream,
   buildTagCounts,
-  normalizeSlashes,
+  displayPath,
   rowState,
+  sessionHint,
 } from './derive.js';
 
 const PANEL_ID = 'session-organizer';
@@ -157,11 +157,6 @@ const viewState = {
   scrollTop: 0,
   filterTag: null,
 };
-
-/** @param {string} path @returns {string} */
-function displayPath(path) {
-  return normalizeSlashes(path).replace(/^\/(?:Users|home)\/[^/]+/, '~');
-}
 
 /** @param {number} timestamp @param {number} now @returns {string} */
 function relativeTime(timestamp, now) {
@@ -314,9 +309,7 @@ function SessionRow({ row, t, current, highlight = false, handlers, onFilterTag,
     : dotClass === 'running' ? t('panel.active')
       : dotClass === 'agents' ? t('panel.agentsRunning')
         : dotClass === 'unread' ? t('panel.unread') : '';
-  const hint = row.workspace !== null && row.workspace !== undefined
-    ? String(row.workspace.title || basename(row.workspace.path ?? ''))
-    : displayPath(row.cwd);
+  const hint = sessionHint(row);
   const shownTags = row.tags.slice(0, 3);
   const overflow = row.tags.length - shownTags.length;
   return (
@@ -394,9 +387,7 @@ function SessionRow({ row, t, current, highlight = false, handlers, onFilterTag,
 
 /** One board card. */
 function BoardCard({ row, t, tone, onOpen, onFilterTag, filterTag }) {
-  const hint = row.workspace !== null && row.workspace !== undefined
-    ? String(row.workspace.title || basename(row.workspace.path ?? ''))
-    : displayPath(row.cwd);
+  const hint = sessionHint(row);
   return (
     <div
       className={`so-card${tone === undefined ? '' : ` ${tone}`}`}
