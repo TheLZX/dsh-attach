@@ -62,16 +62,30 @@ function isObject(value) {
 function normalizeTag(value) {
   return String(value ?? "").trim().replace(/^#+/, "").replace(/\s+/g, "-").slice(0, MAX_TAG_LENGTH);
 }
-function mergeTags(existing, add, remove) {
-  const removed = new Set((Array.isArray(remove) ? remove : []).map((tag) => tagKey(normalizeTag(tag))).filter((tag) => tag !== ""));
-  const next = (Array.isArray(existing) ? existing : []).filter((tag) => !removed.has(tagKey(tag)));
-  for (const raw of Array.isArray(add) ? add : []) {
+function mergePlan(existing, operation = {}) {
+  const setMode = Array.isArray(operation.set);
+  const removed = new Set((Array.isArray(operation.remove) ? operation.remove : []).map((tag) => tagKey(normalizeTag(tag))).filter((key) => key !== ""));
+  const next = setMode ? [] : (Array.isArray(existing) ? existing : []).filter((tag) => !removed.has(tagKey(tag)));
+  let dropped = 0;
+  for (const raw of setMode ? operation.set : Array.isArray(operation.add) ? operation.add : []) {
     const tag = normalizeTag(raw);
     if (tag === "") continue;
     if (next.some((existingTag) => tagKey(existingTag) === tagKey(tag))) continue;
-    if (next.length >= MAX_TAGS_PER_SESSION) break;
+    if (next.length >= MAX_TAGS_PER_SESSION) {
+      dropped += 1;
+      continue;
+    }
     next.push(tag);
   }
+  return { tags: next, dropped };
+}
+function mergeTags(existing, add, remove) {
+  return mergePlan(existing, { add, remove }).tags;
+}
+function setSessionTags(tags, sessionId, list) {
+  const next = isObject(tags) ? { ...tags } : {};
+  if (!Array.isArray(list) || list.length === 0) delete next[sessionId];
+  else next[sessionId] = [...list];
   return next;
 }
 function normalizePrefs(value, resetCollapsed = false) {
@@ -259,10 +273,7 @@ function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs = SAVE_
     const dropped = Number.isFinite(body?.dropped) ? Math.max(0, Math.trunc(body.dropped)) : 0;
     const current = snapshot.state;
     if (current !== null) {
-      const nextTags = { ...current.tags };
-      if (tags.length === 0) delete nextTags[sessionId];
-      else nextTags[sessionId] = tags;
-      update({ state: { ...current, tags: nextTags } });
+      update({ state: { ...current, tags: setSessionTags(current.tags, sessionId, tags) } });
     }
     return { tags, dropped };
   }
@@ -315,8 +326,13 @@ function displayPath(path) {
 function sessionHint(row) {
   return row.workspace ? String(row.workspace.title || basename(row.workspace.path ?? "")) : displayPath(row.cwd);
 }
+function runKind(row) {
+  if (row.status?.running === true || row.session.running === true) return "own";
+  if ((row.agents?.running ?? 0) > 0) return "agents";
+  return null;
+}
 function rowRunning(row) {
-  return row.status?.running === true || row.session.running === true || (row.agents?.running ?? 0) > 0;
+  return runKind(row) !== null;
 }
 function rowState(row) {
   if (row.status?.pendingInteraction !== void 0) return "needs";
@@ -774,11 +790,9 @@ function ArchiveGlyph() {
   ] });
 }
 function SessionRow({ row, t, current, highlight = false, handlers, onFilterTag, filterTag, readOnly = false }) {
-  const status = row.status;
   const state = rowState(row);
-  const ownRunning = status?.running === true || row.session.running === true;
-  const agentsRunning = (row.agents?.running ?? 0) > 0;
-  const dotClass = state === "needs" ? "pending" : state === "running" ? ownRunning ? "running" : "agents" : state === "unread" ? "unread" : "";
+  const run = runKind(row);
+  const dotClass = state === "needs" ? "pending" : state === "running" ? run === "own" ? "running" : "agents" : state === "unread" ? "unread" : "";
   const indicator = dotClass === "pending" ? t("panel.needs") : dotClass === "running" ? t("panel.active") : dotClass === "agents" ? t("panel.agentsRunning") : dotClass === "unread" ? t("panel.unread") : "";
   const hint = sessionHint(row);
   const shownTags = row.tags.slice(0, 3);
@@ -1340,8 +1354,7 @@ function SessionsPanel({
               "aria-pressed": active,
               disabled: readOnly,
               onClick: () => {
-                if (option.kind === "board") updatePrefs({ view: "board" });
-                else updatePrefs({ view: "list", groupBy: option.groupBy });
+                updatePrefs(option.kind === "board" ? { view: option.kind } : { view: option.kind, groupBy: option.groupBy });
               },
               children: t(option.labelKey)
             },
@@ -1410,7 +1423,7 @@ function SessionsPanel({
               className: "so-mini",
               disabled: readOnly,
               onClick: () => {
-                updatePrefs({ view: "list", groupBy: "day" });
+                updatePrefs({ view: "list", groupBy: GROUP_OPTIONS[0].value });
               },
               children: t("panel.openTimeline")
             }

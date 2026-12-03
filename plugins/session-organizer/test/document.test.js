@@ -14,6 +14,7 @@ import {
   normalizeState,
   normalizeTag,
   planTagOperation,
+  setSessionTags,
   tagKey,
   VIEW_OPTIONS,
   viewOf,
@@ -144,4 +145,11 @@ test('planTagOperation reports drops for set and keeps duplicates quiet', () => 
   assert.deepEqual(planTagOperation(['A'], { add: ['a'] }), { tags: ['A'], dropped: 0 });
   assert.deepEqual(planTagOperation(['a', 'b'], { remove: ['a'], add: ['c'] }), { tags: ['b', 'c'], dropped: 0 });
   assert.deepEqual(planTagOperation(['a'], { set: ['b', 'c'] }), { tags: ['b', 'c'], dropped: 0 });
+});
+
+test('setSessionTags owns the empty-key rule without mutating the input', () => {
+  const tags = { a: ['x'], b: ['y'] };
+  assert.deepEqual(setSessionTags(tags, 'a', []), { b: ['y'] });
+  assert.deepEqual(setSessionTags(tags, 'a', ['z']), { a: ['z'], b: ['y'] });
+  assert.deepEqual(tags, { a: ['x'], b: ['y'] });
 });

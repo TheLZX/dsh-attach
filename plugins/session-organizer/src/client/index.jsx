@@ -10,7 +10,7 @@
  * and tags live in `~/.dsh/session-organizer/state.json`.
  */
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { VIEW_OPTIONS, emptyState, tagKey, viewOf } from '../shared/document.js';
+import { GROUP_OPTIONS, VIEW_OPTIONS, emptyState, tagKey, viewOf } from '../shared/document.js';
 import { isSubagentSession } from '../shared/session.js';
 import { archiveSessionWithConfirmation } from './session-actions.js';
 import { store } from './store.js';
@@ -23,6 +23,7 @@ import {
   buildTagCounts,
   displayPath,
   rowState,
+  runKind,
   sessionHint,
 } from './derive.js';
 
@@ -298,13 +299,11 @@ function ArchiveGlyph() {
 
 /** One session row. */
 function SessionRow({ row, t, current, highlight = false, handlers, onFilterTag, filterTag, readOnly = false }) {
-  const status = row.status;
   const state = rowState(row);
-  const ownRunning = status?.running === true || row.session.running === true;
-  const agentsRunning = (row.agents?.running ?? 0) > 0;
+  const run = runKind(row);
   const dotClass = state === 'needs'
     ? 'pending'
-    : state === 'running' ? (ownRunning ? 'running' : 'agents')
+    : state === 'running' ? (run === 'own' ? 'running' : 'agents')
       : state === 'unread' ? 'unread' : '';
   const indicator = dotClass === 'pending'
     ? t('panel.needs')
@@ -769,8 +768,9 @@ function SessionsPanel({
                   aria-pressed={active}
                   disabled={readOnly}
                   onClick={() => {
-                    if (option.kind === 'board') updatePrefs({ view: 'board' });
-                    else updatePrefs({ view: 'list', groupBy: option.groupBy });
+                    updatePrefs(option.kind === 'board'
+                      ? { view: option.kind }
+                      : { view: option.kind, groupBy: option.groupBy });
                   }}>
                   {t(option.labelKey)}
                 </button>
@@ -837,7 +837,7 @@ function SessionsPanel({
                         <div className="so-summaryCard">
                           <span>{t('panel.earlierSummary', { count: column.rest })}</span>
                           <button type="button" className="so-mini" disabled={readOnly}
-                            onClick={() => { updatePrefs({ view: 'list', groupBy: 'day' }); }}>
+                            onClick={() => { updatePrefs({ view: 'list', groupBy: GROUP_OPTIONS[0].value }); }}>
                             {t('panel.openTimeline')}
                           </button>
                         </div>

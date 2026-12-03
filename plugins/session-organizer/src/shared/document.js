@@ -75,6 +75,31 @@ export function normalizeTag(value) {
 }
 
 /**
+ * Merge one tag operation and report additions the cap refused.
+ * @param {readonly string[]} existing
+ * @param {{ add?: readonly unknown[], remove?: readonly unknown[], set?: readonly unknown[] }} operation
+ * @returns {{ tags: string[], dropped: number }}
+ */
+function mergePlan(existing, operation = {}) {
+  const setMode = Array.isArray(operation.set);
+  const removed = new Set((Array.isArray(operation.remove) ? operation.remove : [])
+    .map(tag => tagKey(normalizeTag(tag)))
+    .filter(key => key !== ''));
+  const next = setMode
+    ? []
+    : (Array.isArray(existing) ? existing : []).filter(tag => !removed.has(tagKey(tag)));
+  let dropped = 0;
+  for (const raw of setMode ? operation.set : (Array.isArray(operation.add) ? operation.add : [])) {
+    const tag = normalizeTag(raw);
+    if (tag === '') continue;
+    if (next.some(existingTag => tagKey(existingTag) === tagKey(tag))) continue;
+    if (next.length >= MAX_TAGS_PER_SESSION) { dropped += 1; continue; }
+    next.push(tag);
+  }
+  return { tags: next, dropped };
+}
+
+/**
  * Apply removals and additions, deduplicating case-insensitively.
  * @param {readonly string[]} existing
  * @param {readonly unknown[] | undefined} add
@@ -82,18 +107,7 @@ export function normalizeTag(value) {
  * @returns {string[]}
  */
 export function mergeTags(existing, add, remove) {
-  const removed = new Set((Array.isArray(remove) ? remove : [])
-    .map(tag => tagKey(normalizeTag(tag)))
-    .filter(tag => tag !== ''));
-  const next = (Array.isArray(existing) ? existing : []).filter(tag => !removed.has(tagKey(tag)));
-  for (const raw of Array.isArray(add) ? add : []) {
-    const tag = normalizeTag(raw);
-    if (tag === '') continue;
-    if (next.some(existingTag => tagKey(existingTag) === tagKey(tag))) continue;
-    if (next.length >= MAX_TAGS_PER_SESSION) break;
-    next.push(tag);
-  }
-  return next;
+  return mergePlan(existing, { add, remove }).tags;
 }
 
 /**
@@ -104,25 +118,22 @@ export function mergeTags(existing, add, remove) {
  * @returns {{ tags: string[], dropped: number }}
  */
 export function planTagOperation(existing, operation = {}) {
-  const current = Array.isArray(existing) ? existing : [];
-  const setMode = Array.isArray(operation.set);
-  const tags = setMode
-    ? mergeTags([], operation.set, [])
-    : mergeTags(current, operation.add, operation.remove);
+  return mergePlan(existing, operation);
+}
 
-  const removed = new Set((Array.isArray(operation.remove) ? operation.remove : [])
-    .map(tag => tagKey(normalizeTag(tag)))
-    .filter(key => key !== ''));
-  const base = setMode ? [] : current.filter(tag => !removed.has(tagKey(tag)));
-  const baseKeys = new Set(base.map(tag => tagKey(tag)));
-  const additions = new Set();
-  for (const raw of setMode ? operation.set : (Array.isArray(operation.add) ? operation.add : [])) {
-    const key = tagKey(normalizeTag(raw));
-    if (key !== '' && !baseKeys.has(key)) additions.add(key);
-  }
-  const intended = base.length + additions.size;
-  const dropped = tags.length >= MAX_TAGS_PER_SESSION ? Math.max(0, intended - tags.length) : 0;
-  return { tags, dropped };
+/**
+ * Set or remove one Session's tags in a tags map. The empty list deletes the
+ * key, which is the only place that rule lives.
+ * @param {Record<string, string[]>} tags
+ * @param {string} sessionId
+ * @param {readonly string[]} list
+ * @returns {Record<string, string[]>}
+ */
+export function setSessionTags(tags, sessionId, list) {
+  const next = isObject(tags) ? { ...tags } : {};
+  if (!Array.isArray(list) || list.length === 0) delete next[sessionId];
+  else next[sessionId] = [...list];
+  return next;
 }
 
 /**

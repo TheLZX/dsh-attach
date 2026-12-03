@@ -26,6 +26,7 @@ import {
   normalizePrefs,
   normalizeState,
   planTagOperation,
+  setSessionTags,
 } from './src/shared/document.js';
 
 /** Stable Cordis plugin name. */
@@ -124,9 +125,7 @@ function applyTags(request) {
     const state = await readState();
     const existing = state.tags[sessionId] ?? [];
     const { tags: next, dropped } = planTagOperation(existing, request);
-    const tags = { ...state.tags };
-    if (next.length === 0) delete tags[sessionId];
-    else tags[sessionId] = next;
+    const tags = setSessionTags(state.tags, sessionId, next);
     await writeState({ ...state, tags, updatedAt: Date.now() });
     return { tags: next, dropped };
   });

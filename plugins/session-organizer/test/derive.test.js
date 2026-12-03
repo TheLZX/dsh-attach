@@ -11,6 +11,7 @@ import {
   displayPath,
   rowRunning,
   rowState,
+  runKind,
   sessionHint,
 } from '../src/client/derive.js';
 
@@ -55,6 +56,15 @@ test('rowRunning counts the own turn and running subagents', () => {
   assert.equal(rowRunning({ ...idle, status: { running: true } }), true);
   assert.equal(rowRunning({ ...idle, session: { running: true } }), true);
   assert.equal(rowRunning({ ...idle, agents: { total: 3, running: 1 } }), true);
+});
+
+test('runKind separates the own turn from subagents', () => {
+  const base = { session: { running: false }, agents: null };
+  assert.equal(runKind(base), null);
+  assert.equal(runKind({ ...base, status: { running: true } }), 'own');
+  assert.equal(runKind({ ...base, session: { running: true } }), 'own');
+  assert.equal(runKind({ ...base, agents: { total: 1, running: 1 } }), 'agents');
+  assert.equal(runKind({ ...base, session: { running: true }, agents: { total: 1, running: 1 } }), 'own');
 });
 
 test('rowState applies the shared priority', () => {

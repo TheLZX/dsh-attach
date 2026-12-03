@@ -15,7 +15,7 @@
  * The factory takes the fetch implementation so tests can drive it without a
  * Host; the module singleton is what the panel uses.
  */
-import { emptyState, isLegacyState, isObject, normalizeState } from '../shared/document.js';
+import { emptyState, isLegacyState, isObject, normalizeState, setSessionTags } from '../shared/document.js';
 import { AGENTS_PATH, PREFS_PATH, STATE_PATH, TAGS_PATH } from '../shared/routes.js';
 
 const SAVE_DEBOUNCE_MS = 400;
@@ -181,10 +181,7 @@ export function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs 
     const dropped = Number.isFinite(body?.dropped) ? Math.max(0, Math.trunc(body.dropped)) : 0;
     const current = snapshot.state;
     if (current !== null) {
-      const nextTags = { ...current.tags };
-      if (tags.length === 0) delete nextTags[sessionId];
-      else nextTags[sessionId] = tags;
-      update({ state: { ...current, tags: nextTags } });
+      update({ state: { ...current, tags: setSessionTags(current.tags, sessionId, tags) } });
     }
     return { tags, dropped };
   }

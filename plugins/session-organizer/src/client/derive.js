@@ -43,11 +43,20 @@ export function sessionHint(row) {
     : displayPath(row.cwd);
 }
 
+/**
+ * Which work, if any, is running: the Session's own turn or its subagents.
+ * @param {object} row
+ * @returns {'own' | 'agents' | null}
+ */
+export function runKind(row) {
+  if (row.status?.running === true || row.session.running === true) return 'own';
+  if ((row.agents?.running ?? 0) > 0) return 'agents';
+  return null;
+}
+
 /** Whether a row's own turn or any of its subagents is running. */
 export function rowRunning(row) {
-  return row.status?.running === true
-    || row.session.running === true
-    || (row.agents?.running ?? 0) > 0;
+  return runKind(row) !== null;
 }
 
 /**
