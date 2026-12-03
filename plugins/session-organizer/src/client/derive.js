@@ -8,7 +8,7 @@
  */
 
 import { tagKey } from '../shared/document.js';
-import { workspaceIdOf } from '../shared/session.js';
+import { isSubagentSession, workspaceIdOf } from '../shared/session.js';
 
 /** @param {unknown} value @returns {string} */
 export function text(value) {
@@ -99,6 +99,25 @@ export function dayBucket(timestamp, now) {
  * @property {{ total: number, running: number }|null} agents
  * @property {number} now
  */
+
+/**
+ * The root, non-blank Sessions the panel lists. Subagent rows never reach the
+ * view model from here.
+ * @param {{ ids: string[], byId: Record<string, object> } | null | undefined} list
+ * @returns {object[]}
+ */
+export function selectSessions(list) {
+  const ids = Array.isArray(list?.ids) ? list.ids : [];
+  const byId = list?.byId ?? {};
+  const output = [];
+  for (const id of ids) {
+    const summary = byId[id];
+    if (summary === undefined || summary.blank === true) continue;
+    if (isSubagentSession(summary)) continue;
+    output.push(summary);
+  }
+  return output;
+}
 
 /**
  * Filter and enrich the Session list into sorted rows.

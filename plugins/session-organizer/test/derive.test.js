@@ -12,6 +12,7 @@ import {
   rowRunning,
   rowState,
   runKind,
+  selectSessions,
   sessionHint,
 } from '../src/client/derive.js';
 
@@ -227,4 +228,17 @@ test('sessionHint prefers the workspace title, then its basename, then the cwd',
   assert.equal(sessionHint({ workspace: { path: '/ws' }, cwd: '/x' }), 'ws');
   assert.equal(sessionHint({ workspace: null, cwd: '/Users/me/x' }), '~/x');
   assert.equal(displayPath('/home/me/x'), '~/x');
+});
+
+test('selectSessions excludes blank and subagent rows', () => {
+  const list = {
+    ids: ['main', 'blank', 'sub'],
+    byId: {
+      main: { id: 'main' },
+      blank: { id: 'blank', blank: true },
+      sub: { id: 'sub', origin: 'subagent' },
+    },
+  };
+  assert.deepEqual(selectSessions(list).map(row => row.id), ['main']);
+  assert.deepEqual(selectSessions(undefined), []);
 });

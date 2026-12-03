@@ -11,7 +11,6 @@
  */
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { TIMELINE_GROUP, VIEW_OPTIONS, emptyState, tagKey, viewOf } from '../shared/document.js';
-import { isSubagentSession } from '../shared/session.js';
 import { archiveSessionWithConfirmation } from './session-actions.js';
 import { store } from './store.js';
 import STYLE from './styles.css';
@@ -22,6 +21,7 @@ import {
   buildStream,
   buildTagCounts,
   displayPath,
+  selectSessions,
   rowState,
   runKind,
   sessionHint,
@@ -541,16 +541,7 @@ function SessionsPanel({
     return map;
   }, [workspaceItems]);
 
-  const sessions = useMemo(() => {
-    const output = [];
-    for (const id of list.ids) {
-      const summary = list.byId[id];
-      if (summary === undefined || summary.blank === true) continue;
-      if (isSubagentSession(summary)) continue;
-      output.push(summary);
-    }
-    return output;
-  }, [list]);
+  const sessions = useMemo(() => selectSessions(list), [list]);
 
   const state = snapshot.state ?? emptyState();
   const tags = state.tags;
