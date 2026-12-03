@@ -109,7 +109,7 @@ test('buildRows filters archive, query and tag, then sorts newest first', () => 
 });
 
 test('buildRows matches workspace titles and paths in the query', () => {
-  const workspace = { id: 'w1', title: 'Alpha WS', path: '/work/alpha' };
+  const workspace = { workspaceId: 'w1', title: 'Alpha WS', path: '/work/alpha' };
   const sessions = [session('one', { title: '', displayTitle: '' })];
   const byWorkspace = new Map([['one', workspace]]);
   assert.equal(rowsOf(sessions, { workspaceBySession: byWorkspace, query: 'alpha ws' }).length, 1);
@@ -199,7 +199,7 @@ test('buildStream duplicates multi-tag rows and keeps untagged last', () => {
 });
 
 test('buildStream groups by workspace order and falls back to no workspace', () => {
-  const first = { id: 'w1', title: 'First', path: '/ws/first' };
+  const first = { workspaceId: 'w1', title: 'First', path: '/ws/first' };
   const second = { workspaceId: 'w2', title: '', path: '/ws/second' };
   const byWorkspace = new Map([['a', first], ['b', second]]);
   const rows = rowsOf([session('a'), session('b'), session('c')], { workspaceBySession: byWorkspace });

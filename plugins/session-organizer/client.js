@@ -129,7 +129,7 @@ function isSubagentSession(session) {
   return session !== null && typeof session === "object" && session.origin === "subagent";
 }
 function workspaceIdOf(workspace) {
-  return workspace?.workspaceId ?? workspace?.id;
+  return workspace?.workspaceId;
 }
 
 // src/client/session-actions.js

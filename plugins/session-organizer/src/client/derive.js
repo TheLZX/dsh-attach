@@ -304,15 +304,16 @@ export function buildStream({ rows, focus, groupBy, now, t, workspaceItems }) {
  * @property {string} key
  * @property {string} title
  * @property {string|undefined} tone
- * @property {Row[]} rows
+ * @property {Row[]} rows - the full partition
  * @property {boolean} [summary]
- * @property {Row[]} [pinned]
- * @property {number} [rest]
+ * @property {Row[]} [pinned] - the subset of `rows` rendered for Earlier
+ * @property {number} [rest] - earlier rows not rendered as cards
  */
 
 /**
- * Build the board's state columns. The Earlier column carries only its pinned
- * rows; the rest are represented by `rest` and opened through the Timeline.
+ * Build the board's state columns. `Earlier.rows` is the entire earlier
+ * partition; `pinned` is the subset rendered as cards and `rest` is the
+ * remainder opened through the Timeline.
 
  * @param {{ rows: object[], now: number, t: (key: string) => string }} input
  * @returns {BoardColumn[]}

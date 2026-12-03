@@ -10,10 +10,16 @@
  * No HTTP or Cordis imports: the factory takes a controller getter and a clock.
  */
 
-import { isSubagentSession, parentSessionIdOf } from '../shared/session.js';
+import { isSubagentSession } from '../shared/session.js';
 
 const DEFAULT_CACHE_MS = 5_000;
 const LIST_TIMEOUT_MS = 5_000;
+
+/** @param {object | null | undefined} session @returns {string | null} */
+function parentSessionIdOf(session) {
+  const parent = session?.parentSessionId;
+  return typeof parent === 'string' && parent !== '' ? parent : null;
+}
 
 /** @param {string} message @returns {Error & { statusCode: number }} */
 function unavailable(message) {
