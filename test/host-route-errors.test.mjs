@@ -498,12 +498,14 @@ test('session tags degrade without the organizer and forward through its service
       supported: true,
       sessionId: 's1',
       tags: ['Review', 'nightly'],
+      dropped: 0,
     });
     assert.deepEqual(calls, [{ sessionId: 's1', tags: ['Review', 'nightly'] }]);
     assert.deepEqual(await client.request('session.tags', { sessionId: 's1' }), {
       supported: true,
       sessionId: 's1',
       tags: ['Review', 'nightly'],
+      dropped: 0,
     });
 
     const described = await client.request('host.describe');

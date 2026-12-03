@@ -225,6 +225,57 @@ test('does not warn when a resumed Session already has other tags', async () => 
   assert.equal(warnings.some((line) => line.includes('normalized')), false);
 });
 
+test('warns with the Host dropped count', async () => {
+  const warnings = [];
+  const client = fakeClient({
+    sessionId: 'limited',
+    onPrompt: (fake) => {
+      frame(fake, 'limited', 'turn/start', { turn: 1 });
+      assistant(fake, 'limited', 'done');
+      finish(fake, 'limited');
+    },
+  });
+  const original = client.request;
+  client.request = async (method, params = {}) => {
+    if (method !== 'session.tags') return original(method, params);
+    client.requests.push({ method, params });
+    return { supported: true, sessionId: params.sessionId, tags: ['a'], dropped: 1 };
+  };
+  const result = await runExec(client, {
+    prompt: 'work',
+    tags: ['b'],
+    warn: line => warnings.push(line),
+  });
+  assert.equal(result.ok, true);
+  assert.ok(warnings.some(line => line.includes('dropped 1 tag')));
+  assert.equal(warnings.some(line => line.includes('normalized')), false);
+});
+
+test('does not warn for a case-only duplicate', async () => {
+  const warnings = [];
+  const client = fakeClient({
+    sessionId: 'case',
+    onPrompt: (fake) => {
+      frame(fake, 'case', 'turn/start', { turn: 1 });
+      assistant(fake, 'case', 'done');
+      finish(fake, 'case');
+    },
+  });
+  const original = client.request;
+  client.request = async (method, params = {}) => {
+    if (method !== 'session.tags') return original(method, params);
+    client.requests.push({ method, params });
+    return { supported: true, sessionId: params.sessionId, tags: ['Review'], dropped: 0 };
+  };
+  const result = await runExec(client, {
+    prompt: 'work',
+    tags: ['review'],
+    warn: line => warnings.push(line),
+  });
+  assert.equal(result.ok, true);
+  assert.equal(warnings.some(line => line.includes('normalized')), false);
+});
+
 test('warns when the Host normalizes tag names', async () => {
   const warnings = [];
   const client = fakeClient({

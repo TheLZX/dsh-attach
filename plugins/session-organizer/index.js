@@ -291,17 +291,17 @@ export function apply(ctx) {
       const state = await readState();
       return state.tags[sessionId] ?? [];
     },
-    /** @param {string} sessionId @param {string[]} tags @returns {Promise<string[]>} */
+    /** @param {string} sessionId @param {string[]} tags @returns {Promise<{ tags: string[], dropped: number }>} */
     add(sessionId, tags) {
-      return applyTags({ sessionId, add: tags }).then(result => result.tags);
+      return applyTags({ sessionId, add: tags });
     },
-    /** @param {string} sessionId @param {string[]} tags @returns {Promise<string[]>} */
+    /** @param {string} sessionId @param {string[]} tags @returns {Promise<{ tags: string[], dropped: number }>} */
     remove(sessionId, tags) {
-      return applyTags({ sessionId, remove: tags }).then(result => result.tags);
+      return applyTags({ sessionId, remove: tags });
     },
-    /** @param {string} sessionId @param {string[]} tags @returns {Promise<string[]>} */
+    /** @param {string} sessionId @param {string[]} tags @returns {Promise<{ tags: string[], dropped: number }>} */
     set(sessionId, tags) {
-      return applyTags({ sessionId, set: tags }).then(result => result.tags);
+      return applyTags({ sessionId, set: tags });
     },
   };
   ctx.effect(() => {

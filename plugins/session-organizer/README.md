@@ -32,8 +32,8 @@ Other Host plugins in the same process can inject the service:
 
 ```js
 const tags = ctx.get('sessionOrganizerTags')
-await tags.add(sessionId, ['multica', 'review'])
-await tags.remove(sessionId, ['wip'])
+const { tags: next, dropped } = await tags.add(sessionId, ['multica', 'review'])
+await tags.remove(sessionId, ['wip']) // also { tags, dropped }
 await tags.set(sessionId, ['triage'])
 await tags.get(sessionId) // string[]
 ```

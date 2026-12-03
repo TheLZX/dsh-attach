@@ -99,6 +99,9 @@ test('state, prefs, tags and the service share one document', async (t) => {
 
   const service = provided.get('sessionOrganizerTags');
   assert.deepEqual(await service.get('session-1'), ['Review', 'bug']);
+  assert.deepEqual(await service.add('session-2', ['x']), { tags: ['x'], dropped: 0 });
+  assert.deepEqual(await service.get('session-2'), ['x']);
+  assert.deepEqual(await service.set('session-2', Array.from({ length: 13 }, (_, i) => `t${i}`)).then(r => r.dropped), 1);
   assert.ok(home.length > 0);
 });
 
