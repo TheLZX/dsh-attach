@@ -61,9 +61,10 @@ snapshot it already holds.
 
 | Module | Responsibility | Interface / invariants |
 | --- | --- | --- |
-| [`index.js`](index.js) | Host: routes, persistence, `sessionOrganizerTags` service | Four HTTP routes, one service; owns the document and its cache |
+| [`index.js`](index.js) | Host: HTTP routes, document persistence, `sessionOrganizerTags` service | Four routes, one service; owns the document |
+| [`src/host/agents.js`](src/host/agents.js) | Root-session subagent counts | `createSubagentCounts`; 5 second cache; 503 on a controller/list failure; no HTTP imports |
 | [`src/shared/document.js`](src/shared/document.js) | Tag/prefs/state rules and migration | Pure; no Node or React imports; used by both halves |
-| [`src/client/store.js`](src/client/store.js) | Fetch transport and document cache | `subscribe/getSnapshot/load/savePrefs/flushPrefs/refreshTags/changeTags/refreshAgents`; failed load stays read-only, prefs are debounced last-write-wins, tag responses are authoritative, tag refresh never clobbers prefs, agent counts live in the snapshot |
+| [`src/client/store.js`](src/client/store.js) | Fetch transport and document cache | `subscribe/getSnapshot/load/savePrefs/flushPrefs/refreshTags/changeTags/refreshAgents`; a failed load stays read-only (savePrefs and changeTags refuse), prefs are debounced last-write-wins, tag responses are authoritative, tag refresh never clobbers prefs, agent counts live in the snapshot |
 | [`src/client/derive.js`](src/client/derive.js) | Filtering, attention lenses, list sections, board columns | Pure; takes sessions/tags/filters/time/`t`; no React or fetch |
 | [`src/client/index.jsx`](src/client/index.jsx) | Slot registration, view state, rendering | No fetch and no document rules; writes go through the store, DSH actions arrive as props |
 | [`scripts/build-client.mjs`](scripts/build-client.mjs) | Bundle the Client half | Only `react` and `react/jsx-runtime` stay external |
@@ -96,12 +97,13 @@ connection's `requestRejection` check.
 | `/state` | GET | — | `{ state, migrated }` |
 | `/prefs` | PUT | `{ prefs }` | `{ state }` |
 | `/tags` | POST | `{ sessionId, add? , remove? , set? }` | `{ sessionId, tags }` |
-| `/agents` | GET | — | `{ counts: { [rootId]: { total, running } } }` |
+| `/agents` | GET | — | `{ counts }` or `503 { code: "agents-failed" }` |
 
-`/agents` derives counts from the Host session controller, walks subagent
-`parentSessionId` links to their root, and caches the result for five
-seconds. The panel polls it every 15 seconds and on window focus; a failed
-poll keeps the previous counts.
+`/agents` delegates to `src/host/agents.js`: it walks subagent
+`parentSessionId` links to their root and caches the result for five seconds.
+The panel polls it every 15 seconds and on window focus. A controller or list
+failure is a 503, so the panel keeps the counts already on screen instead of
+clearing them.
 
 The Store treats `/tags`' response as authoritative for that session and
 `/state` refreshes as tag-only, so a refresh cannot overwrite a preference
@@ -124,8 +126,11 @@ edit in flight.
 
 ## Caller contract
 
-`dsh-attach --exec --tag` sends tag names to `/tags`; the organizer Host is
-the single authority for normalization and limits. A caller may also inject
+`dsh-attach --exec --tag` sends tag names through the attach bridge's
+`session.tags` method; the dsh-attach Host forwards the addition to the
+`sessionOrganizerTags` service. The organizer Host is the single authority
+for normalization and limits. The HTTP `/tags` route above is for
+authenticated page clients and other HTTP callers. A caller may also inject
 the Host service:
 
 ```js
@@ -144,8 +149,10 @@ is the only automatic tag.
 - `store.test.js` — read-only after a failed load, legacy repair, debounce,
   tag responses, refresh isolation, agent counts, retry.
 - `derive.test.js` — filters, attention ordering, board partition, groupings.
+- `agents.test.js` — nested parent resolution, cache expiry and 503 failures.
 - `panel-smoke.test.js` — evaluates the built bundle, applies it on a fake
-  context, and renders a board card plus a tagged agent-running list row.
+  context, and renders a board card, a tagged agent-running row, and the
+  read-only controls.
 
 The smoke test reads the committed [`client.js`](client.js); run
 `npm run build` after changing the Client source before `npm test`.
@@ -161,6 +168,23 @@ The repo's own test suite does not run these plugin tests.
   `store.js`; document the response in this file.
 - **Change the board**: `buildBoard` plus its tests, then the small render
   branch; keep `Earlier` summarized rather than listing everything.
+
+## Review checklist
+
+Before committing a change, answer these:
+
+- Did a tag, prefs or state rule change? It belongs only in
+  `src/shared/document.js`, with a test.
+- Did a fetch, cache or document write change? It belongs only in
+  `src/client/store.js`; respect `writable` and keep the snapshot contract.
+- Did filtering, attention, sections or columns change? Update `derive.js`
+  and its tests; keep `index.jsx` as composition.
+- Did a route change? Update `index.js`, the store method, and the Transport
+  table in this file.
+- Did subagent counting change? It belongs in `src/host/agents.js`, not
+  `index.js`.
+- Did the interface comments and this file move with the change?
+- When the Client changed, did you run `npm run build` before `npm test`?
 
 ## Non-goals
 
