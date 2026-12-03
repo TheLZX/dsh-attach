@@ -117,7 +117,8 @@ cannot read the controller or the list is a 503, so the panel keeps the counts
 already on screen; a cache hit may still return the last successful counts.
 
 `dropped` counts additions refused by the 12-tag cap; the panel shows a limit
-notice when it is non-zero. The Store treats
+notice when it is non-zero. A `PUT /prefs` merges the supplied fields into the
+current preferences; omitted fields keep their stored value. The Store treats
 `/tags`' response as authoritative for that session and
 `/state` refreshes as tag-only, so a refresh cannot overwrite a preference
 edit in flight.

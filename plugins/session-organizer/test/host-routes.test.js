@@ -86,6 +86,15 @@ test('state, prefs, tags and the service share one document', async (t) => {
     view: 'list',
   });
 
+  const partial = await call(routes, '/session-organizer/prefs', 'PUT', { prefs: { view: 'board' } });
+  assert.equal(partial.status, 200);
+  assert.deepEqual(partial.body.state.prefs, {
+    archived: true,
+    groupBy: 'tag',
+    collapsed: ['day:earlier'],
+    view: 'board',
+  });
+
   const tags = await call(routes, TAGS_PATH, 'POST', {
     sessionId: ' session-1 ',
     add: ['#Review', 'review', 'bug'],

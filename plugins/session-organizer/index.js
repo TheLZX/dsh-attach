@@ -229,7 +229,11 @@ export function apply(ctx) {
           }
           const state = await enqueue(async () => {
             const current = await readState();
-            const next = { ...current, prefs: normalizePrefs(body.prefs), updatedAt: Date.now() };
+            const next = {
+              ...current,
+              prefs: normalizePrefs({ ...current.prefs, ...body.prefs }),
+              updatedAt: Date.now(),
+            };
             await writeState(next);
             return next;
           });

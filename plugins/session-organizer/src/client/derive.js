@@ -101,6 +101,7 @@ export function dayBucket(timestamp, now) {
 
 /**
  * Filter and enrich the Session list into sorted rows.
+ * `sessions` must be root, non-blank Sessions; the caller excludes subagents.
  * @param {{ sessions: object[], archived: Set<string>, pinned: Set<string>,
  *   workspaceBySession: Map<string, object>, tags: Record<string, string[]>,
  *   showArchived: boolean, query: string, filterTag: string | null,
@@ -201,11 +202,25 @@ export function buildAttention(rows) {
 }
 
 /**
+ * One rendered list section.
+ * @typedef {object} StreamSection
+ * @property {string} key
+ * @property {string} title
+ * @property {string} path
+ * @property {number} count
+ * @property {Row[]} rows
+ * @property {boolean} virtual
+ * @property {number} pending
+ * @property {number} running
+ */
+
+/**
  * Build the list sections for the active grouping. Attention rows are
  * excluded because the panel renders them first.
+
  * @param {{ rows: object[], focus: { needs: object[], active: object[], pinned: object[] },
  *   groupBy: string, now: number, t: (key: string) => string, workspaceItems: object[] }} input
- * @returns {object[]}
+ * @returns {StreamSection[]}
  */
 export function buildStream({ rows, focus, groupBy, now, t, workspaceItems }) {
   const attention = new Set();
@@ -284,10 +299,23 @@ export function buildStream({ rows, focus, groupBy, now, t, workspaceItems }) {
 }
 
 /**
+ * One board column.
+ * @typedef {object} BoardColumn
+ * @property {string} key
+ * @property {string} title
+ * @property {string|undefined} tone
+ * @property {Row[]} rows
+ * @property {boolean} [summary]
+ * @property {Row[]} [pinned]
+ * @property {number} [rest]
+ */
+
+/**
  * Build the board's state columns. The Earlier column carries only its pinned
  * rows; the rest are represented by `rest` and opened through the Timeline.
+
  * @param {{ rows: object[], now: number, t: (key: string) => string }} input
- * @returns {object[]}
+ * @returns {BoardColumn[]}
  */
 export function buildBoard({ rows, now, t }) {
   const needs = [];

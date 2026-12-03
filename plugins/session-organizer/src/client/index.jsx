@@ -461,11 +461,26 @@ function Section({ section, t, collapsed, onToggle, isStatic = false, virtual = 
 }
 
 /**
+ * @typedef {object} SessionsPanelProps
+ * @property {(key: string, params?: object) => string} t
+ * @property {(selector: (state: { ids: string[], byId: Record<string, object> }) => any) => any} useSessions
+ * @property {(selector: (state: Map<string, object>) => any) => any} useSessionStatus
+ * @property {(selector: (state: { archivedSessionIds: string[], pinnedSessionIds: string[], items: object[] }) => any) => any} useWorkspaces
+ * @property {(id: string) => void} openSession
+ * @property {(id: string) => Promise<unknown>} pinSession
+ * @property {(id: string) => Promise<unknown>} unpinSession
+ * @property {(id: string, options?: object) => Promise<unknown>} archiveSession
+ * @property {(id: string) => Promise<unknown>} unarchiveSession
+ * @property {() => void} selectPanel
+ */
+
+/**
  * The full-page Sessions panel.
  *
  * Composition only: it reads the store snapshot, calls the pure functions in
  * `derive.js`, and renders. Tag/preference writes go through the store; DSH
  * actions (open, pin, archive, select) arrive as props.
+ * @param {SessionsPanelProps} props
  */
 function SessionsPanel({
   t, useSessions, useSessionStatus, useWorkspaces,

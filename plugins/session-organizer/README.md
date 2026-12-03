@@ -59,7 +59,7 @@ Tags are normalized: a leading `#` is dropped, whitespace becomes `-`, length is
 }
 ```
 
-View preferences are saved through `PUT /session-organizer/prefs`; tags through `POST /session-organizer/tags`. The two endpoints merge into one document, so a caller adding a tag never clobbers a preference change. Version-1 documents (which carried plugin-owned groups) are normalized on read: the group records are dropped and the fold keys reset. The normalized document is written on the next Host write, which a page load triggers for legacy state; reading alone does not rewrite the file.
+View preferences are saved through `PUT /session-organizer/prefs` (partial objects merge with the current preferences); tags through `POST /session-organizer/tags`. The two endpoints merge into one document, so a caller adding a tag never clobbers a preference change. Version-1 documents (which carried plugin-owned groups) are normalized on read: the group records are dropped and the fold keys reset. The normalized document is written on the next Host write, which a page load triggers for legacy state; reading alone does not rewrite the file.
 
 Delete the file to reset tags and preferences.
 
