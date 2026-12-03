@@ -216,6 +216,35 @@ test('tag operations must be arrays', async (t) => {
   assert.deepEqual(after.body.state.tags, { 'session-1': ['keep'] });
 });
 
+test('non-object state JSON is backed up', async (t) => {
+  for (const raw of ['[]', 'null']) {
+    const home = useHome(t);
+    writeFileSync(join(home, 'session-organizer', 'state.json'), raw);
+    const { routes } = harness();
+
+    const state = await call(routes, STATE_PATH, 'GET');
+    assert.equal(state.status, 200);
+    assert.equal(state.body.state.version, 2);
+
+    const files = readdirSync(join(home, 'session-organizer'));
+    assert.ok(files.some(name => name.startsWith('state.json.bad-')), `${raw} is preserved`);
+    assert.equal(files.includes('state.json'), false);
+  }
+});
+
+test('a future state version is backed up instead of downgraded', async (t) => {
+  const home = useHome(t);
+  writeFileSync(join(home, 'session-organizer', 'state.json'), JSON.stringify({ version: 3, tags: {} }));
+  const { routes } = harness();
+
+  const state = await call(routes, STATE_PATH, 'GET');
+  assert.equal(state.status, 200);
+  assert.equal(state.body.state.version, 2);
+  const files = readdirSync(join(home, 'session-organizer'));
+  assert.ok(files.some(name => name.startsWith('state.json.bad-')));
+  assert.equal(files.includes('state.json'), false);
+});
+
 test('a corrupt state file is backed up before starting empty', async (t) => {
   const home = useHome(t);
   writeFileSync(join(home, 'session-organizer', 'state.json'), '{not json');

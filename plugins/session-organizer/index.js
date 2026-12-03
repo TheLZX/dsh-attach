@@ -76,6 +76,12 @@ async function readDocument() {
     await rename(file, `${file}.bad-${Date.now()}`);
     return { state: emptyState(), migrated: false };
   }
+  if (!isObject(raw) || (raw.version !== undefined && raw.version !== 1 && raw.version !== 2)) {
+    // A JSON value of the wrong shape or a future version must not be
+    // normalized away and then overwritten by the next write.
+    await rename(file, `${file}.bad-${Date.now()}`);
+    return { state: emptyState(), migrated: false };
+  }
   const migrated = isLegacyState(raw);
   return { state: normalizeState(raw), migrated };
 }

@@ -59,9 +59,9 @@ definition the Host and the Client share:
 
 Writes are atomic (`writeFile` to a sibling, then `rename`) and serialized
 within one Host process so two concurrent tag operations cannot drop one
-another. An unreadable JSON file is renamed to
-`state.json.bad-<timestamp>` before a fresh document is used, so a corrupt
-file is never silently overwritten. The Host owns the file; the
+another. An unreadable JSON file, a non-object value or an unknown future version is
+renamed to `state.json.bad-<timestamp>` before a fresh document is used, so a
+bad file is never silently overwritten. The Host owns the file; the
 Client never computes a document to write, except for the debounced prefs
 snapshot it already holds.
 
