@@ -179,6 +179,7 @@ function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs = SAVE_
   let prefsTimer = null;
   let prefsSaving = false;
   let prefsAgain = false;
+  let tagChain = Promise.resolve();
   async function fail(response) {
     let message = `HTTP ${response.status}`;
     try {
@@ -192,6 +193,13 @@ function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs = SAVE_
     const response = await fetchImpl(STATE_PATH, { cache: "no-store" });
     if (!response.ok) await fail(response);
     return response.json();
+  }
+  function enqueueTag(operation) {
+    const run = tagChain.then(operation, operation);
+    tagChain = run.then(() => {
+    }, () => {
+    });
+    return run;
   }
   function update(patch) {
     snapshot = { ...snapshot, ...patch };
@@ -240,7 +248,8 @@ function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs = SAVE_
     update({ status: "loading" });
     try {
       const body = await readStateBody();
-      const raw = isObject(body) && isObject(body.state) ? body.state : null;
+      if (!isObject(body) || !isObject(body.state)) throw new Error("the Host returned no state");
+      const raw = body.state;
       const state = normalizeState(raw);
       update({ status: "ready", state, writable: true, loadError: null, error: null });
       if (isLegacyState(raw) || body.migrated === true) savePrefs(state.prefs);
@@ -249,33 +258,38 @@ function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs = SAVE_
     }
   }
   async function refreshTags() {
-    try {
-      const body = await readStateBody();
-      const incoming = normalizeState(isObject(body) ? body.state : null);
-      if (snapshot.state === null) return;
-      update({ state: { ...snapshot.state, tags: incoming.tags } });
-    } catch {
-    }
+    return enqueueTag(async () => {
+      try {
+        const body = await readStateBody();
+        if (!isObject(body) || !isObject(body.state)) return;
+        const incoming = normalizeState(body.state);
+        if (snapshot.state === null) return;
+        update({ state: { ...snapshot.state, tags: incoming.tags } });
+      } catch {
+      }
+    });
   }
   async function changeTags(sessionId, operation) {
-    if (snapshot.writable !== true) {
-      throw new Error("the session document is read-only");
-    }
-    const response = await fetchImpl(TAGS_PATH, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sessionId, ...operation }),
-      cache: "no-store"
+    return enqueueTag(async () => {
+      if (snapshot.writable !== true) {
+        throw new Error("the session document is read-only");
+      }
+      const response = await fetchImpl(TAGS_PATH, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId, ...operation }),
+        cache: "no-store"
+      });
+      if (!response.ok) await fail(response);
+      const body = await response.json();
+      const tags = Array.isArray(body?.tags) ? body.tags : [];
+      const dropped = Number.isFinite(body?.dropped) ? Math.max(0, Math.trunc(body.dropped)) : 0;
+      const current = snapshot.state;
+      if (current !== null) {
+        update({ state: { ...current, tags: setSessionTags(current.tags, sessionId, tags) } });
+      }
+      return { tags, dropped };
     });
-    if (!response.ok) await fail(response);
-    const body = await response.json();
-    const tags = Array.isArray(body?.tags) ? body.tags : [];
-    const dropped = Number.isFinite(body?.dropped) ? Math.max(0, Math.trunc(body.dropped)) : 0;
-    const current = snapshot.state;
-    if (current !== null) {
-      update({ state: { ...current, tags: setSessionTags(current.tags, sessionId, tags) } });
-    }
-    return { tags, dropped };
   }
   async function refreshAgents() {
     try {
@@ -585,7 +599,7 @@ var en = {
   "panel.noMatch": "No session matches this filter.",
   "panel.loading": "Loading\u2026",
   "panel.retry": "Retry",
-  "panel.loadFailed": "Sessions could not be loaded; this page is read-only.",
+  "panel.loadFailed": "The organizer document could not be loaded; tags and view preferences are read-only.",
   "panel.saveFailed": "View preferences could not be saved: {message}",
   "panel.actionFailed": "Action failed: {message}",
   "panel.pin": "Pin",
@@ -645,7 +659,7 @@ var zh = {
   "panel.noMatch": "\u6CA1\u6709\u5339\u914D\u7684\u4F1A\u8BDD\u3002",
   "panel.loading": "\u6B63\u5728\u52A0\u8F7D\u2026",
   "panel.retry": "\u91CD\u8BD5",
-  "panel.loadFailed": "\u65E0\u6CD5\u52A0\u8F7D\u4F1A\u8BDD\uFF1B\u5F53\u524D\u9875\u9762\u4E3A\u53EA\u8BFB\u3002",
+  "panel.loadFailed": "\u65E0\u6CD5\u52A0\u8F7D organizer \u6587\u6863\uFF1B\u6807\u7B7E\u4E0E\u89C6\u56FE\u504F\u597D\u4E3A\u53EA\u8BFB\u3002",
   "panel.saveFailed": "\u89C6\u56FE\u504F\u597D\u4FDD\u5B58\u5931\u8D25\uFF1A{message}",
   "panel.actionFailed": "\u64CD\u4F5C\u5931\u8D25\uFF1A{message}",
   "panel.pin": "\u56FA\u5B9A",

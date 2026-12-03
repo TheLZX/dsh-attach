@@ -11,6 +11,9 @@
  * 3. Tags travel through their own endpoint. Its response is authoritative
  *    for that Session, and a refresh only replaces `tags` so it cannot clobber
  *    a preference edit in flight.
+ * 4. Tag reads and writes share one queue, so a focus refresh cannot overwrite
+ *    a write that finished after it started. A 200 without a state object is
+ *    a failed load, not an empty document.
  *
  * The factory takes the fetch implementation so tests can drive it without a
  * Host; the module singleton is what the panel uses.
@@ -66,6 +69,8 @@ export function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs 
   let prefsTimer = null;
   let prefsSaving = false;
   let prefsAgain = false;
+  /** Tag reads and writes share one queue so a late refresh cannot win. */
+  let tagChain = Promise.resolve();
 
   /** @param {Response} response @returns {Promise<never>} */
   async function fail(response) {
@@ -84,6 +89,13 @@ export function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs 
     const response = await fetchImpl(STATE_PATH, { cache: 'no-store' });
     if (!response.ok) await fail(response);
     return response.json();
+  }
+
+  /** @param {() => Promise<unknown>} operation @returns {Promise<unknown>} */
+  function enqueueTag(operation) {
+    const run = tagChain.then(operation, operation);
+    tagChain = run.then(() => {}, () => {});
+    return run;
   }
 
   /** @param {object} patch */
@@ -138,7 +150,8 @@ export function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs 
     update({ status: 'loading' });
     try {
       const body = await readStateBody();
-      const raw = isObject(body) && isObject(body.state) ? body.state : null;
+      if (!isObject(body) || !isObject(body.state)) throw new Error('the Host returned no state');
+      const raw = body.state;
       const state = normalizeState(raw);
       update({ status: 'ready', state, writable: true, loadError: null, error: null });
       if (isLegacyState(raw) || body.migrated === true) savePrefs(state.prefs);
@@ -149,14 +162,17 @@ export function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs 
 
   /** Refresh tags only, so caller-assigned tags appear when the window regains focus. */
   async function refreshTags() {
-    try {
-      const body = await readStateBody();
-      const incoming = normalizeState(isObject(body) ? body.state : null);
-      if (snapshot.state === null) return;
-      update({ state: { ...snapshot.state, tags: incoming.tags } });
-    } catch {
-      // A failed refresh keeps the tags already on screen.
-    }
+    return enqueueTag(async () => {
+      try {
+        const body = await readStateBody();
+        if (!isObject(body) || !isObject(body.state)) return;
+        const incoming = normalizeState(body.state);
+        if (snapshot.state === null) return;
+        update({ state: { ...snapshot.state, tags: incoming.tags } });
+      } catch {
+        // A failed refresh keeps the tags already on screen.
+      }
+    });
   }
 
   /**
@@ -166,24 +182,26 @@ export function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs 
    * @returns {Promise<TagChangeResult>}
    */
   async function changeTags(sessionId, operation) {
-    if (snapshot.writable !== true) {
-      throw new Error('the session document is read-only');
-    }
-    const response = await fetchImpl(TAGS_PATH, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sessionId, ...operation }),
-      cache: 'no-store',
+    return enqueueTag(async () => {
+      if (snapshot.writable !== true) {
+        throw new Error('the session document is read-only');
+      }
+      const response = await fetchImpl(TAGS_PATH, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId, ...operation }),
+        cache: 'no-store',
+      });
+      if (!response.ok) await fail(response);
+      const body = await response.json();
+      const tags = Array.isArray(body?.tags) ? body.tags : [];
+      const dropped = Number.isFinite(body?.dropped) ? Math.max(0, Math.trunc(body.dropped)) : 0;
+      const current = snapshot.state;
+      if (current !== null) {
+        update({ state: { ...current, tags: setSessionTags(current.tags, sessionId, tags) } });
+      }
+      return { tags, dropped };
     });
-    if (!response.ok) await fail(response);
-    const body = await response.json();
-    const tags = Array.isArray(body?.tags) ? body.tags : [];
-    const dropped = Number.isFinite(body?.dropped) ? Math.max(0, Math.trunc(body.dropped)) : 0;
-    const current = snapshot.state;
-    if (current !== null) {
-      update({ state: { ...current, tags: setSessionTags(current.tags, sessionId, tags) } });
-    }
-    return { tags, dropped };
   }
 
   /** Read root-session subagent counts; an unavailable route keeps the last map. */

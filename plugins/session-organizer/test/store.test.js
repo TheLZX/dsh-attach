@@ -179,6 +179,55 @@ test('a failed agent poll keeps the previous counts', async () => {
   assert.deepEqual(store.getSnapshot().agents, before);
 });
 
+test('a 200 without state stays read-only', async () => {
+  const fetchImpl = fakeFetch({ [STATE_URL]: () => json({}) });
+  const store = createOrganizerStore({ fetchImpl, debounceMs: 0 });
+  await store.load();
+  assert.equal(store.getSnapshot().writable, false);
+  assert.equal(store.getSnapshot().loadError, 'unreachable');
+});
+
+test('a state-less refresh keeps the tags on screen', async () => {
+  let first = true;
+  const fetchImpl = fakeFetch({
+    [STATE_URL]: () => {
+      if (first) { first = false; return json(stateOf({}, { 'session-1': ['old'] }).body); }
+      return json({});
+    },
+  });
+  const store = createOrganizerStore({ fetchImpl, debounceMs: 0 });
+  await store.load();
+  await store.refreshTags();
+  assert.deepEqual(store.getSnapshot().state.tags, { 'session-1': ['old'] });
+});
+
+test('a tag refresh waits for a pending write', async () => {
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  let serverTags = {};
+  const fetchImpl = fakeFetch({
+    [STATE_URL]: () => json(stateOf({}, serverTags).body),
+    [TAGS_URL]: async () => {
+      await gate;
+      serverTags = { 'session-1': ['new'] };
+      return json({ tags: ['new'], dropped: 0 });
+    },
+  });
+  const store = createOrganizerStore({ fetchImpl, debounceMs: 0 });
+  await store.load();
+  const stateCalls = fetchImpl.calls.filter(call => call.url === STATE_URL).length;
+
+  const write = store.changeTags('session-1', { add: ['new'] });
+  const refresh = store.refreshTags();
+  await delay(5);
+  assert.equal(fetchImpl.calls.filter(call => call.url === STATE_URL).length, stateCalls, 'refresh is queued');
+
+  release();
+  await write;
+  await refresh;
+  assert.deepEqual(store.getSnapshot().state.tags, { 'session-1': ['new'] });
+});
+
 test('a retry after a failed load becomes writable', async () => {
   let attempts = 0;
   const fetchImpl = fakeFetch({
