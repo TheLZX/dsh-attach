@@ -67,6 +67,14 @@ function call(routes, path, method, body) {
   });
 }
 
+test('every organizer route requires authentication', async (t) => {
+  useHome(t);
+  const { routes } = harness();
+  for (const path of [STATE_PATH, PREFS_PATH, TAGS_PATH, AGENTS_PATH]) {
+    assert.equal(routes.get(path)?.auth, 'required', `${path} must declare auth`);
+  }
+});
+
 test('state, prefs, tags and the service share one document', async (t) => {
   const home = useHome(t);
   const { routes, provided } = harness();

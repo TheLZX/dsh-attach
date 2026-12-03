@@ -171,23 +171,6 @@ function sendJson(response, status, body) {
 }
 
 /**
- * @param {import('@deepseek-ai/cordis').Context} webCtx
- * @param {import('node:http').IncomingMessage} request
- * @param {import('node:http').ServerResponse} response
- * @returns {boolean}
- */
-function admit(webCtx, request, response) {
-  const connection = webCtx.get('connection');
-  const rejection = connection?.requestRejection?.(request);
-  if (rejection !== undefined && rejection !== null) {
-    response.writeHead(rejection);
-    response.end();
-    return false;
-  }
-  return true;
-}
-
-/**
  * Mount the organizer routes and expose the tag service.
  * @param {import('@deepseek-ai/cordis').Context} ctx
  */
@@ -199,8 +182,8 @@ export function apply(ctx) {
     webCtx.effect(() => webCtx.webServer.register({
       kind: 'exact',
       path: STATE_PATH,
+      auth: 'required',
       handler: async (request, response) => {
-        if (!admit(webCtx, request, response)) return;
         if (request.method !== 'GET') {
           sendJson(response, 405, { code: 'method-not-allowed', message: 'GET is required' });
           return;
@@ -217,8 +200,8 @@ export function apply(ctx) {
     webCtx.effect(() => webCtx.webServer.register({
       kind: 'exact',
       path: PREFS_PATH,
+      auth: 'required',
       handler: async (request, response) => {
-        if (!admit(webCtx, request, response)) return;
         if (request.method !== 'PUT') {
           sendJson(response, 405, { code: 'method-not-allowed', message: 'PUT is required' });
           return;
@@ -250,8 +233,8 @@ export function apply(ctx) {
     webCtx.effect(() => webCtx.webServer.register({
       kind: 'exact',
       path: AGENTS_PATH,
+      auth: 'required',
       handler: async (request, response) => {
-        if (!admit(webCtx, request, response)) return;
         if (request.method !== 'GET') {
           sendJson(response, 405, { code: 'method-not-allowed', message: 'GET is required' });
           return;
@@ -268,8 +251,8 @@ export function apply(ctx) {
     webCtx.effect(() => webCtx.webServer.register({
       kind: 'exact',
       path: TAGS_PATH,
+      auth: 'required',
       handler: async (request, response) => {
-        if (!admit(webCtx, request, response)) return;
         if (request.method !== 'POST') {
           sendJson(response, 405, { code: 'method-not-allowed', message: 'POST is required' });
           return;

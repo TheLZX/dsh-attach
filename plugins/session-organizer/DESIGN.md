@@ -98,8 +98,9 @@ pin the day boundaries.
 
 ## Transport
 
-All routes are under `/session-organizer` and are admitted only through the
-connection's `requestRejection` check. The paths live in
+All routes are under `/session-organizer` and declare `auth: 'required'`;
+WebServer is the authentication gate, and the plugin does not inspect
+connection credentials itself. The paths live in
 [`src/shared/routes.js`](src/shared/routes.js); the Host and the store import
 the same constants.
 
