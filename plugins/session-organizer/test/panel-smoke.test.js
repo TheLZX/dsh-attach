@@ -105,6 +105,7 @@ function renderPanel(snapshot, { list, statuses, workspaces }, options = {}) {
   };
   const classes = new Set();
   const disabled = [];
+  const controls = [];
   let tagEditors = 0;
   let nodes = 0;
   walk(Panel(props), (node) => {
@@ -114,8 +115,15 @@ function renderPanel(snapshot, { list, statuses, workspaces }, options = {}) {
       if (node.props.className.split(/\s+/).includes('so-tagEditor')) tagEditors += 1;
     }
     if (node.props?.disabled === true) disabled.push(node);
+    if (node.props && (node.props.type === 'checkbox'
+      || node.props['aria-expanded'] !== undefined
+      || node.props['aria-pressed'] !== undefined
+      || node.props.children === 'panel.openTimeline'
+      || node.props['aria-label'] === 'panel.readOnly')) {
+      controls.push(node);
+    }
   });
-  return { nodes, classes, disabled, tagEditors };
+  return { nodes, classes, disabled, controls, tagEditors };
 }
 
 const NOW = Date.now();
@@ -171,7 +179,7 @@ test('the board renders one Session as a card', () => {
   assert.ok(hasClass(classes, 'so-card'));
 });
 
-test('a read-only document disables tag editing and preference controls', () => {
+test('a read-only document blocks tag editing but keeps browsing', () => {
   const data = fixture();
   const snapshot = ready({
     writable: false,
@@ -183,12 +191,19 @@ test('a read-only document disables tag editing and preference controls', () => 
     },
   });
   const list = renderPanel(snapshot, data);
-  assert.ok(list.disabled.some(node => node.props?.['aria-label'] === 'panel.readOnly'));
-  assert.ok(list.disabled.some(node => node.props?.type === 'checkbox'));
-  assert.ok(list.disabled.some(node => node.props?.['aria-expanded'] !== undefined));
+  const tagButton = list.controls.find(node => node.props?.['aria-label'] === 'panel.readOnly');
+  assert.equal(tagButton?.props?.disabled, true, 'tag editing stays blocked');
+  const checkbox = list.controls.find(node => node.props?.type === 'checkbox');
+  assert.notEqual(checkbox?.props?.disabled, true, 'Show archived stays usable');
+  const chevron = list.controls.find(node => node.props?.['aria-expanded'] !== undefined);
+  assert.notEqual(chevron?.props?.disabled, true, 'sections stay collapsible');
+  const viewButtons = list.controls.filter(node => node.props?.['aria-pressed'] !== undefined);
+  assert.ok(viewButtons.length > 0);
+  assert.ok(viewButtons.every(node => node.props?.disabled !== true), 'views stay switchable');
 
   const board = renderPanel(ready({ writable: false }), fixture({ extraOld: true }));
-  assert.ok(board.disabled.some(node => node.props?.children === 'panel.openTimeline'));
+  const timeline = board.controls.find(node => node.props?.children === 'panel.openTimeline');
+  assert.notEqual(timeline?.props?.disabled, true, 'Open timeline stays usable');
 });
 
 test('a multi-tag Session renders exactly one tag editor in Tags view', () => {

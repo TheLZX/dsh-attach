@@ -73,7 +73,7 @@ const en = {
   'panel.noMatch': 'No session matches this filter.',
   'panel.loading': 'Loading…',
   'panel.retry': 'Retry',
-  'panel.loadFailed': 'The organizer document could not be loaded; tags and view preferences are read-only.',
+  'panel.loadFailed': 'The organizer document could not be loaded; tag editing is disabled and view changes will not be saved.',
   'panel.saveFailed': 'View preferences could not be saved: {message}',
   'panel.actionFailed': 'Action failed: {message}',
   'panel.pin': 'Pin',
@@ -134,7 +134,7 @@ const zh = {
   'panel.noMatch': '没有匹配的会话。',
   'panel.loading': '正在加载…',
   'panel.retry': '重试',
-  'panel.loadFailed': '无法加载 organizer 文档；标签与视图偏好为只读。',
+  'panel.loadFailed': '无法加载 organizer 文档；标签编辑已禁用，视图变更不会保存。',
   'panel.saveFailed': '视图偏好保存失败：{message}',
   'panel.actionFailed': '操作失败：{message}',
   'panel.pin': '固定',
@@ -432,7 +432,7 @@ function BoardCard({ row, t, tone, onOpen, onFilterTag, filterTag }) {
 }
 
 /** One collapsible section. */
-function Section({ section, t, collapsed, onToggle, isStatic = false, virtual = false, tone, children, readOnly = false }) {
+function Section({ section, t, collapsed, onToggle, isStatic = false, virtual = false, tone, children }) {
   return (
     <section className="so-section">
       <div className={`so-sectionHead${virtual ? ' virtual' : ''}`}>
@@ -440,7 +440,7 @@ function Section({ section, t, collapsed, onToggle, isStatic = false, virtual = 
           ? <span className="so-chevronSpacer" aria-hidden="true" />
           : (
             <button type="button" className="so-chevronButton" aria-expanded={!collapsed}
-              aria-label={section.title} onClick={onToggle} disabled={readOnly}>
+              aria-label={section.title} onClick={onToggle}>
               <Chevron className={`so-chevron${collapsed ? ' collapsed' : ''}`} />
             </button>
           )}
@@ -589,7 +589,6 @@ function SessionsPanel({
   const errorText = error => (error instanceof Error ? error.message : String(error));
 
   const toggleSection = (key) => {
-    if (readOnly) return;
     const next = new Set(collapsed);
     if (next.has(key)) next.delete(key);
     else next.add(key);
@@ -766,7 +765,7 @@ function SessionsPanel({
             />
           </div>
           <label className="so-check">
-            <input type="checkbox" checked={showArchived} disabled={readOnly}
+            <input type="checkbox" checked={showArchived}
               onChange={(event) => { updatePrefs({ archived: event.target.checked }); }} />
             {t('panel.showArchived')}
           </label>
@@ -781,7 +780,6 @@ function SessionsPanel({
                 <button key={option.kind === 'board' ? 'board' : option.groupBy} type="button"
                   className={`so-segmentButton${active ? ' active' : ''}`}
                   aria-pressed={active}
-                  disabled={readOnly}
                   onClick={() => {
                     updatePrefs(option.kind === 'board'
                       ? { view: option.kind }
@@ -851,7 +849,7 @@ function SessionsPanel({
                       {column.rest > 0 && (
                         <div className="so-summaryCard">
                           <span>{t('panel.earlierSummary', { count: column.rest })}</span>
-                          <button type="button" className="so-mini" disabled={readOnly}
+                          <button type="button" className="so-mini"
                             onClick={() => { updatePrefs({ view: 'list', groupBy: GROUP_OPTIONS[0].value }); }}>
                             {t('panel.openTimeline')}
                           </button>
@@ -898,7 +896,6 @@ function SessionsPanel({
                 collapsed={collapsed.has(entry.key)}
                 onToggle={() => { toggleSection(entry.key); }}
                 tone={entry.tone}
-                readOnly={readOnly}
                 virtual
               >
                 <div className="so-rows">{renderRows(entry.rows, null, collapsed.has(entry.key))}</div>
@@ -911,7 +908,6 @@ function SessionsPanel({
                 t={t}
                 collapsed={collapsed.has(section.key)}
                 onToggle={() => { toggleSection(section.key); }}
-                readOnly={readOnly}
               >
                 <div className="so-rows">{renderRows(section.rows, null, collapsed.has(section.key))}</div>
               </Section>

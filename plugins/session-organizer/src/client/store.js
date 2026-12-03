@@ -4,8 +4,9 @@
  * This module is the only place the panel talks to `/session-organizer/*`.
  * It owns four invariants the views rely on:
  *
- * 1. A failed load leaves the document read-only (`writable: false`); the
- *    view must never write a document it could not read.
+ * 1. A failed load leaves the document non-persistable (`writable: false`);
+ *    tag writes refuse, while view preferences may change locally. The view
+ *    never persists a document it could not read.
  * 2. Preference writes are debounced and last-write-wins; the saved response
  *    is not adopted because it may be older than a local edit.
  * 3. Tags travel through their own endpoint. Its response is authoritative
@@ -130,13 +131,12 @@ export function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs 
 
   /** @param {object} prefs */
   function savePrefs(prefs) {
-    // A document that could not be read must not appear editable: do not
-    // mutate the local state either, or the change would be silently lost on
-    // the next load.
-    if (snapshot.writable !== true) return;
     const current = snapshot.state;
     if (current === null) return;
+    // View preferences can stay usable after a failed load; they are local
+    // only because nothing may be persisted in that state.
     update({ state: { ...current, prefs: { ...prefs } } });
+    if (snapshot.writable !== true) return;
     if (prefsTimer !== null) clearTimeout(prefsTimer);
     prefsTimer = setTimeout(() => { prefsTimer = null; void flushPrefs(); }, debounceMs);
   }

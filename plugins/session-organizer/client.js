@@ -239,10 +239,10 @@ function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs = SAVE_
     }
   }
   function savePrefs(prefs) {
-    if (snapshot.writable !== true) return;
     const current = snapshot.state;
     if (current === null) return;
     update({ state: { ...current, prefs: { ...prefs } } });
+    if (snapshot.writable !== true) return;
     if (prefsTimer !== null) clearTimeout(prefsTimer);
     prefsTimer = setTimeout(() => {
       prefsTimer = null;
@@ -605,7 +605,7 @@ var en = {
   "panel.noMatch": "No session matches this filter.",
   "panel.loading": "Loading\u2026",
   "panel.retry": "Retry",
-  "panel.loadFailed": "The organizer document could not be loaded; tags and view preferences are read-only.",
+  "panel.loadFailed": "The organizer document could not be loaded; tag editing is disabled and view changes will not be saved.",
   "panel.saveFailed": "View preferences could not be saved: {message}",
   "panel.actionFailed": "Action failed: {message}",
   "panel.pin": "Pin",
@@ -665,7 +665,7 @@ var zh = {
   "panel.noMatch": "\u6CA1\u6709\u5339\u914D\u7684\u4F1A\u8BDD\u3002",
   "panel.loading": "\u6B63\u5728\u52A0\u8F7D\u2026",
   "panel.retry": "\u91CD\u8BD5",
-  "panel.loadFailed": "\u65E0\u6CD5\u52A0\u8F7D organizer \u6587\u6863\uFF1B\u6807\u7B7E\u4E0E\u89C6\u56FE\u504F\u597D\u4E3A\u53EA\u8BFB\u3002",
+  "panel.loadFailed": "\u65E0\u6CD5\u52A0\u8F7D organizer \u6587\u6863\uFF1B\u6807\u7B7E\u7F16\u8F91\u5DF2\u7981\u7528\uFF0C\u89C6\u56FE\u53D8\u66F4\u4E0D\u4F1A\u4FDD\u5B58\u3002",
   "panel.saveFailed": "\u89C6\u56FE\u504F\u597D\u4FDD\u5B58\u5931\u8D25\uFF1A{message}",
   "panel.actionFailed": "\u64CD\u4F5C\u5931\u8D25\uFF1A{message}",
   "panel.pin": "\u56FA\u5B9A",
@@ -1031,7 +1031,7 @@ function BoardCard({ row, t, tone, onOpen, onFilterTag, filterTag }) {
     }
   );
 }
-function Section({ section, t, collapsed, onToggle, isStatic = false, virtual = false, tone, children, readOnly = false }) {
+function Section({ section, t, collapsed, onToggle, isStatic = false, virtual = false, tone, children }) {
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "so-section", children: [
     /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: `so-sectionHead${virtual ? " virtual" : ""}`, children: [
       isStatic ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "so-chevronSpacer", "aria-hidden": "true" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
@@ -1042,7 +1042,6 @@ function Section({ section, t, collapsed, onToggle, isStatic = false, virtual = 
           "aria-expanded": !collapsed,
           "aria-label": section.title,
           onClick: onToggle,
-          disabled: readOnly,
           children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Chevron, { className: `so-chevron${collapsed ? " collapsed" : ""}` })
         }
       ),
@@ -1174,7 +1173,6 @@ function SessionsPanel({
   const currentId = sessions.find((summary) => (summary.retainedBy?.mainView ?? 0) > 0)?.id;
   const errorText = (error) => error instanceof Error ? error.message : String(error);
   const toggleSection = (key) => {
-    if (readOnly) return;
     const next = new Set(collapsed);
     if (next.has(key)) next.delete(key);
     else next.add(key);
@@ -1354,7 +1352,6 @@ function SessionsPanel({
             {
               type: "checkbox",
               checked: showArchived,
-              disabled: readOnly,
               onChange: (event) => {
                 updatePrefs({ archived: event.target.checked });
               }
@@ -1372,7 +1369,6 @@ function SessionsPanel({
               type: "button",
               className: `so-segmentButton${active ? " active" : ""}`,
               "aria-pressed": active,
-              disabled: readOnly,
               onClick: () => {
                 updatePrefs(option.kind === "board" ? { view: option.kind } : { view: option.kind, groupBy: option.groupBy });
               },
@@ -1441,7 +1437,6 @@ function SessionsPanel({
             {
               type: "button",
               className: "so-mini",
-              disabled: readOnly,
               onClick: () => {
                 updatePrefs({ view: "list", groupBy: GROUP_OPTIONS[0].value });
               },
@@ -1498,7 +1493,6 @@ function SessionsPanel({
                   toggleSection(entry.key);
                 },
                 tone: entry.tone,
-                readOnly,
                 virtual: true,
                 children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "so-rows", children: renderRows(entry.rows, null, collapsed.has(entry.key)) })
               },
@@ -1513,7 +1507,6 @@ function SessionsPanel({
                 onToggle: () => {
                   toggleSection(section.key);
                 },
-                readOnly,
                 children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "so-rows", children: renderRows(section.rows, null, collapsed.has(section.key)) })
               },
               section.key
