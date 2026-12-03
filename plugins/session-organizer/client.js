@@ -90,11 +90,13 @@ function emptyState() {
   };
 }
 
+// src/shared/routes.js
+var STATE_PATH = "/session-organizer/state";
+var PREFS_PATH = "/session-organizer/prefs";
+var TAGS_PATH = "/session-organizer/tags";
+var AGENTS_PATH = "/session-organizer/agents";
+
 // src/client/store.js
-var STATE_URL = "/session-organizer/state";
-var PREFS_URL = "/session-organizer/prefs";
-var TAGS_URL = "/session-organizer/tags";
-var AGENTS_URL = "/session-organizer/agents";
 var SAVE_DEBOUNCE_MS = 400;
 function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs = SAVE_DEBOUNCE_MS } = {}) {
   let snapshot = {
@@ -123,7 +125,7 @@ function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs = SAVE_
     if (prefs === void 0) return;
     prefsSaving = true;
     try {
-      const response = await fetchImpl(PREFS_URL, {
+      const response = await fetchImpl(PREFS_PATH, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prefs }),
@@ -155,7 +157,7 @@ function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs = SAVE_
   async function load() {
     update({ status: "loading" });
     try {
-      const response = await fetchImpl(STATE_URL, { cache: "no-store" });
+      const response = await fetchImpl(STATE_PATH, { cache: "no-store" });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const body = await response.json();
       const raw = isObject(body) && isObject(body.state) ? body.state : null;
@@ -168,7 +170,7 @@ function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs = SAVE_
   }
   async function refreshTags() {
     try {
-      const response = await fetchImpl(STATE_URL, { cache: "no-store" });
+      const response = await fetchImpl(STATE_PATH, { cache: "no-store" });
       if (!response.ok) return;
       const body = await response.json();
       const incoming = normalizeState(isObject(body) ? body.state : null);
@@ -181,7 +183,7 @@ function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs = SAVE_
     if (snapshot.writable !== true) {
       throw new Error("the session document is read-only");
     }
-    const response = await fetchImpl(TAGS_URL, {
+    const response = await fetchImpl(TAGS_PATH, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ sessionId, ...operation }),
@@ -201,7 +203,7 @@ function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs = SAVE_
   }
   async function refreshAgents() {
     try {
-      const response = await fetchImpl(AGENTS_URL, { cache: "no-store" });
+      const response = await fetchImpl(AGENTS_PATH, { cache: "no-store" });
       if (!response.ok) return;
       const body = await response.json();
       if (isObject(body) && isObject(body.counts)) update({ agents: body.counts });

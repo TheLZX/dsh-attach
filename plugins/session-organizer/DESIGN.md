@@ -65,6 +65,7 @@ snapshot it already holds.
 | [`index.js`](index.js) | Host: HTTP routes, document persistence, `sessionOrganizerTags` service | Four routes, one service; owns the document |
 | [`src/host/agents.js`](src/host/agents.js) | Root-session subagent counts | `createSubagentCounts`; 5 second cache; 503 on a controller/list failure; no HTTP imports |
 | [`src/shared/document.js`](src/shared/document.js) | Tag/prefs/state rules and migration | Pure; no Node or React imports; used by both halves |
+| [`src/shared/routes.js`](src/shared/routes.js) | Route paths shared by the Host and the store | Four path constants; no behavior |
 | [`src/client/store.js`](src/client/store.js) | Fetch transport and document cache | `subscribe/getSnapshot/load/savePrefs/flushPrefs/refreshTags/changeTags/refreshAgents`; a failed load stays read-only (savePrefs and changeTags refuse), prefs are debounced last-write-wins, tag responses are authoritative, tag refresh never clobbers prefs, agent counts live in the snapshot |
 | [`src/client/derive.js`](src/client/derive.js) | Filtering, attention lenses, list sections, board columns | Pure; takes sessions/tags/filters/time/`t`; no React or fetch |
 | [`src/client/index.jsx`](src/client/index.jsx) | Slot registration, view state, rendering | No fetch and no document rules; writes go through the store, DSH actions arrive as props |
@@ -91,7 +92,9 @@ pin the day boundaries.
 ## Transport
 
 All routes are under `/session-organizer` and are admitted only through the
-connection's `requestRejection` check.
+connection's `requestRejection` check. The paths live in
+[`src/shared/routes.js`](src/shared/routes.js); the Host and the store import
+the same constants.
 
 | Route | Method | Body | Response |
 | --- | --- | --- | --- |

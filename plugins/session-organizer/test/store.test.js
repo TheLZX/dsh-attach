@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createOrganizerStore } from '../src/client/store.js';
+import { AGENTS_PATH, PREFS_PATH, STATE_PATH, TAGS_PATH } from '../src/shared/routes.js';
 
-const STATE_URL = '/session-organizer/state';
-const PREFS_URL = '/session-organizer/prefs';
-const TAGS_URL = '/session-organizer/tags';
-const AGENTS_URL = '/session-organizer/agents';
+const STATE_URL = STATE_PATH;
+const PREFS_URL = PREFS_PATH;
+const TAGS_URL = TAGS_PATH;
+const AGENTS_URL = AGENTS_PATH;
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 

@@ -18,6 +18,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 import { createSubagentCounts } from './src/host/agents.js';
+import { AGENTS_PATH, PREFS_PATH, STATE_PATH, TAGS_PATH } from './src/shared/routes.js';
 import {
   emptyState,
   isLegacyState,
@@ -30,10 +31,6 @@ import {
 /** Stable Cordis plugin name. */
 export const name = 'dsh-session-organizer';
 
-const STATE_ROUTE = '/session-organizer/state';
-const PREFS_ROUTE = '/session-organizer/prefs';
-const TAGS_ROUTE = '/session-organizer/tags';
-const AGENTS_ROUTE = '/session-organizer/agents';
 const MAX_BODY_BYTES = 512 * 1024;
 
 /**
@@ -195,7 +192,7 @@ export function apply(ctx) {
     });
     webCtx.effect(() => webCtx.webServer.register({
       kind: 'exact',
-      path: STATE_ROUTE,
+      path: STATE_PATH,
       handler: async (request, response) => {
         if (!admit(webCtx, request, response)) return;
         if (request.method !== 'GET') {
@@ -213,7 +210,7 @@ export function apply(ctx) {
 
     webCtx.effect(() => webCtx.webServer.register({
       kind: 'exact',
-      path: PREFS_ROUTE,
+      path: PREFS_PATH,
       handler: async (request, response) => {
         if (!admit(webCtx, request, response)) return;
         if (request.method !== 'PUT') {
@@ -242,7 +239,7 @@ export function apply(ctx) {
 
     webCtx.effect(() => webCtx.webServer.register({
       kind: 'exact',
-      path: AGENTS_ROUTE,
+      path: AGENTS_PATH,
       handler: async (request, response) => {
         if (!admit(webCtx, request, response)) return;
         if (request.method !== 'GET') {
@@ -260,7 +257,7 @@ export function apply(ctx) {
 
     webCtx.effect(() => webCtx.webServer.register({
       kind: 'exact',
-      path: TAGS_ROUTE,
+      path: TAGS_PATH,
       handler: async (request, response) => {
         if (!admit(webCtx, request, response)) return;
         if (request.method !== 'POST') {

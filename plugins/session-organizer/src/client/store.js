@@ -16,11 +16,8 @@
  * Host; the module singleton is what the panel uses.
  */
 import { emptyState, isLegacyState, isObject, normalizeState } from '../shared/document.js';
+import { AGENTS_PATH, PREFS_PATH, STATE_PATH, TAGS_PATH } from '../shared/routes.js';
 
-const STATE_URL = '/session-organizer/state';
-const PREFS_URL = '/session-organizer/prefs';
-const TAGS_URL = '/session-organizer/tags';
-const AGENTS_URL = '/session-organizer/agents';
 const SAVE_DEBOUNCE_MS = 400;
 
 /**
@@ -78,7 +75,7 @@ export function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs 
     if (prefs === undefined) return;
     prefsSaving = true;
     try {
-      const response = await fetchImpl(PREFS_URL, {
+      const response = await fetchImpl(PREFS_PATH, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ prefs }),
@@ -111,7 +108,7 @@ export function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs 
   async function load() {
     update({ status: 'loading' });
     try {
-      const response = await fetchImpl(STATE_URL, { cache: 'no-store' });
+      const response = await fetchImpl(STATE_PATH, { cache: 'no-store' });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const body = await response.json();
       const raw = isObject(body) && isObject(body.state) ? body.state : null;
@@ -126,7 +123,7 @@ export function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs 
   /** Refresh tags only, so caller-assigned tags appear when the window regains focus. */
   async function refreshTags() {
     try {
-      const response = await fetchImpl(STATE_URL, { cache: 'no-store' });
+      const response = await fetchImpl(STATE_PATH, { cache: 'no-store' });
       if (!response.ok) return;
       const body = await response.json();
       const incoming = normalizeState(isObject(body) ? body.state : null);
@@ -147,7 +144,7 @@ export function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs 
     if (snapshot.writable !== true) {
       throw new Error('the session document is read-only');
     }
-    const response = await fetchImpl(TAGS_URL, {
+    const response = await fetchImpl(TAGS_PATH, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ sessionId, ...operation }),
@@ -169,7 +166,7 @@ export function createOrganizerStore({ fetchImpl = globalThis.fetch, debounceMs 
   /** Read root-session subagent counts; an unavailable route keeps the last map. */
   async function refreshAgents() {
     try {
-      const response = await fetchImpl(AGENTS_URL, { cache: 'no-store' });
+      const response = await fetchImpl(AGENTS_PATH, { cache: 'no-store' });
       if (!response.ok) return;
       const body = await response.json();
       if (isObject(body) && isObject(body.counts)) update({ agents: body.counts });

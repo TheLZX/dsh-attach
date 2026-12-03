@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 import { apply } from '../index.js';
+import { AGENTS_PATH, PREFS_PATH, STATE_PATH, TAGS_PATH } from '../src/shared/routes.js';
 
 const CONTROLLER_ITEMS = [
   { sessionId: 'root', running: false },
@@ -70,11 +71,11 @@ test('state, prefs, tags and the service share one document', async (t) => {
   const home = useHome(t);
   const { routes, provided } = harness();
 
-  const empty = await call(routes, '/session-organizer/state', 'GET');
+  const empty = await call(routes, STATE_PATH, 'GET');
   assert.equal(empty.status, 200);
   assert.equal(empty.body.state.version, 2);
 
-  const prefs = await call(routes, '/session-organizer/prefs', 'PUT', {
+  const prefs = await call(routes, PREFS_PATH, 'PUT', {
     prefs: { archived: true, groupBy: 'tag', view: 'list' },
   });
   assert.equal(prefs.status, 200);
@@ -85,7 +86,7 @@ test('state, prefs, tags and the service share one document', async (t) => {
     view: 'list',
   });
 
-  const tags = await call(routes, '/session-organizer/tags', 'POST', {
+  const tags = await call(routes, TAGS_PATH, 'POST', {
     sessionId: ' session-1 ',
     add: ['#Review', 'review', 'bug'],
   });
@@ -93,7 +94,7 @@ test('state, prefs, tags and the service share one document', async (t) => {
   assert.equal(tags.body.sessionId, 'session-1', 'the echo is trimmed');
   assert.deepEqual(tags.body.tags, ['Review', 'bug']);
 
-  const after = await call(routes, '/session-organizer/state', 'GET');
+  const after = await call(routes, STATE_PATH, 'GET');
   assert.deepEqual(after.body.state.tags, { 'session-1': ['Review', 'bug'] });
 
   const service = provided.get('sessionOrganizerTags');
@@ -105,11 +106,11 @@ test('malformed JSON is a 400', async (t) => {
   useHome(t);
   const { routes } = harness();
 
-  const badTags = await call(routes, '/session-organizer/tags', 'POST', '{');
+  const badTags = await call(routes, TAGS_PATH, 'POST', '{');
   assert.equal(badTags.status, 400);
   assert.equal(badTags.body.code, 'tags-failed');
 
-  const badPrefs = await call(routes, '/session-organizer/prefs', 'PUT', '{');
+  const badPrefs = await call(routes, PREFS_PATH, 'PUT', '{');
   assert.equal(badPrefs.status, 400);
   assert.equal(badPrefs.body.code, 'prefs-failed');
 });
@@ -124,7 +125,7 @@ test('version-1 state is normalized on read', async (t) => {
   }));
   const { routes } = harness();
 
-  const state = await call(routes, '/session-organizer/state', 'GET');
+  const state = await call(routes, STATE_PATH, 'GET');
   assert.equal(state.status, 200);
   assert.equal(state.body.migrated, true);
   assert.equal(state.body.state.version, 2);
@@ -136,13 +137,13 @@ test('version-1 state is normalized on read', async (t) => {
 test('agents reports counts and a controller failure is a 503', async (t) => {
   useHome(t);
   const good = harness();
-  const counts = await call(good.routes, '/session-organizer/agents', 'GET');
+  const counts = await call(good.routes, AGENTS_PATH, 'GET');
   assert.equal(counts.status, 200);
   assert.deepEqual(counts.body, { counts: { root: { total: 2, running: 2 } } });
 
   useHome(t);
   const bad = harness({ async list() { throw new Error('offline'); } });
-  const failed = await call(bad.routes, '/session-organizer/agents', 'GET');
+  const failed = await call(bad.routes, AGENTS_PATH, 'GET');
   assert.equal(failed.status, 503);
   assert.equal(failed.body.code, 'agents-failed');
 });
