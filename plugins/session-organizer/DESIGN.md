@@ -154,7 +154,8 @@ the Host service:
 
 ```js
 const tags = ctx.get('sessionOrganizerTags')
-const { tags: next, dropped } = await tags.add(sessionId, ['multica'])
+const { tags: next, dropped } = await tags.change(sessionId, { add: ['multica'] })
+// change() applies remove+add together and a present set (even []) replaces/clears
 ```
 
 Sessions launched by Multica get `multica` from the adapter by default; this

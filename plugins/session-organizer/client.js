@@ -35,6 +35,10 @@ var import_react = require("react");
 function tagKey(value) {
   return String(value ?? "").toLowerCase();
 }
+var MAX_SESSION_ID_LENGTH = 200;
+function isValidSessionId(value) {
+  return typeof value === "string" && value.length > 0 && value.length <= MAX_SESSION_ID_LENGTH;
+}
 var MAX_TAG_LENGTH = 32;
 var MAX_TAGS_PER_SESSION = 12;
 var TIMELINE_GROUP = "day";
@@ -113,7 +117,7 @@ function normalizeState(value) {
   const tags = {};
   if (isObject(raw.tags)) {
     for (const [sessionId, list] of Object.entries(raw.tags)) {
-      if (sessionId === "" || sessionId.length > 200 || !Array.isArray(list)) continue;
+      if (!isValidSessionId(sessionId) || !Array.isArray(list)) continue;
       const normalized = mergeTags([], list, []);
       if (normalized.length > 0) tags[sessionId] = normalized;
     }

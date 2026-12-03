@@ -516,6 +516,19 @@ test('session tags degrade without the organizer and forward through its service
       dropped: 1,
     });
 
+    const changes = [];
+    services.sessionOrganizerTags.change = async (id, operation) => {
+      changes.push({ id, operation });
+      return { tags: [], dropped: 0 };
+    };
+    assert.deepEqual(await client.request('session.tags', { sessionId: 's1', set: [] }), {
+      supported: true,
+      sessionId: 's1',
+      tags: [],
+      dropped: 0,
+    });
+    assert.deepEqual(changes, [{ id: 's1', operation: { set: [] } }]);
+
     const described = await client.request('host.describe');
     assert.ok(described.host.capabilities.includes('session.tags'));
   });

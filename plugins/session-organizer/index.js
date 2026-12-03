@@ -23,6 +23,7 @@ import {
   emptyState,
   isLegacyState,
   isObject,
+  isValidSessionId,
   normalizePrefs,
   normalizeState,
   planTagOperation,
@@ -120,7 +121,7 @@ function enqueue(operation) {
  */
 function applyTags(request) {
   const sessionId = typeof request.sessionId === 'string' ? request.sessionId.trim() : '';
-  if (sessionId === '' || sessionId.length > 200) {
+  if (!isValidSessionId(sessionId)) {
     throw Object.assign(new Error('sessionId is required'), { statusCode: 400 });
   }
   return enqueue(async () => {
@@ -279,6 +280,16 @@ export function apply(ctx) {
     async get(sessionId) {
       const state = await readState();
       return state.tags[sessionId] ?? [];
+    },
+    /**
+     * Apply a combined operation; `set` (even empty) takes precedence, and
+     * remove+add are applied together like the HTTP route.
+     * @param {string} sessionId
+     * @param {{ add?: string[], remove?: string[], set?: string[] }} operation
+     * @returns {Promise<{ tags: string[], dropped: number }>}
+     */
+    change(sessionId, operation) {
+      return applyTags({ sessionId, ...operation });
     },
     /** @param {string} sessionId @param {string[]} tags @returns {Promise<{ tags: string[], dropped: number }>} */
     add(sessionId, tags) {

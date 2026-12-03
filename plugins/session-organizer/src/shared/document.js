@@ -17,6 +17,14 @@ export function tagKey(value) {
   return String(value ?? '').toLowerCase();
 }
 
+/** Longest accepted Session id. */
+export const MAX_SESSION_ID_LENGTH = 200;
+
+/** @param {unknown} value @returns {boolean} */
+export function isValidSessionId(value) {
+  return typeof value === 'string' && value.length > 0 && value.length <= MAX_SESSION_ID_LENGTH;
+}
+
 /** Longest accepted tag, in characters. */
 export const MAX_TAG_LENGTH = 32;
 
@@ -189,7 +197,7 @@ export function normalizeState(value) {
   const tags = {};
   if (isObject(raw.tags)) {
     for (const [sessionId, list] of Object.entries(raw.tags)) {
-      if (sessionId === '' || sessionId.length > 200 || !Array.isArray(list)) continue;
+      if (!isValidSessionId(sessionId) || !Array.isArray(list)) continue;
       const normalized = mergeTags([], list, []);
       if (normalized.length > 0) tags[sessionId] = normalized;
     }

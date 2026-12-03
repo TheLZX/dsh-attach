@@ -6,11 +6,13 @@ import {
   DEFAULT_COLLAPSED,
   GROUP_BY,
   GROUP_OPTIONS,
+  MAX_SESSION_ID_LENGTH,
   MAX_TAG_LENGTH,
   daySectionKey,
   MAX_TAGS_PER_SESSION,
   emptyState,
   isLegacyState,
+  isValidSessionId,
   mergeTags,
   normalizePrefs,
   normalizeState,
@@ -169,4 +171,12 @@ test('day buckets and the default collapse share one key', () => {
   assert.deepEqual([...DAY_BUCKETS], ['today', 'yesterday', 'week', 'earlier']);
   assert.deepEqual([...DEFAULT_COLLAPSED], [daySectionKey('earlier')]);
   assert.equal(daySectionKey('earlier'), 'day:earlier');
+});
+
+test('isValidSessionId uses the shared 200-character limit', () => {
+  assert.equal(MAX_SESSION_ID_LENGTH, 200);
+  assert.equal(isValidSessionId('x'.repeat(200)), true);
+  assert.equal(isValidSessionId('x'.repeat(201)), false);
+  assert.equal(isValidSessionId(''), false);
+  assert.equal(isValidSessionId(5), false);
 });

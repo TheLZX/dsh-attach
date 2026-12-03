@@ -119,7 +119,16 @@ test('state, prefs, tags and the service share one document', async (t) => {
   assert.deepEqual(await service.add('session-2', ['x']), { tags: ['x'], dropped: 0 });
   assert.deepEqual(await service.get('session-2'), ['x']);
   assert.deepEqual(await service.set('session-2', Array.from({ length: 13 }, (_, i) => `t${i}`)).then(r => r.dropped), 1);
+  assert.deepEqual(await service.change('session-1', { set: [] }), { tags: [], dropped: 0 });
+  assert.deepEqual(await service.get('session-1'), []);
   assert.ok(home.length > 0);
+});
+
+test('a session id over the shared limit is a 400', async (t) => {
+  useHome(t);
+  const { routes } = harness();
+  const result = await call(routes, TAGS_PATH, 'POST', { sessionId: 'x'.repeat(201), add: ['a'] });
+  assert.equal(result.status, 400);
 });
 
 test('malformed JSON is a 400', async (t) => {
