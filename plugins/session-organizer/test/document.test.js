@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import {
+  DEFAULT_COLLAPSED,
+  MAX_TAG_LENGTH,
+  MAX_TAGS_PER_SESSION,
+  emptyState,
+  isLegacyState,
+  mergeTags,
+  normalizePrefs,
+  normalizeState,
+  normalizeTag,
+} from '../src/shared/document.js';
+
+test('normalizeTag trims, strips hashes, joins whitespace and bounds length', () => {
+  assert.equal(normalizeTag('#alpha'), 'alpha');
+  assert.equal(normalizeTag(' two  words '), 'two-words');
+  assert.equal(normalizeTag('##bug'), 'bug');
+  assert.equal(normalizeTag(''), '');
+  assert.equal(normalizeTag(undefined), '');
+  assert.equal(normalizeTag('x'.repeat(MAX_TAG_LENGTH + 8)).length, MAX_TAG_LENGTH);
+});
+
+test('mergeTags removes first, adds new spellings and caps the list', () => {
+  assert.deepEqual(mergeTags(['A', 'b'], ['a', 'c'], []), ['A', 'b', 'c']);
+  assert.deepEqual(mergeTags(['A', 'b'], [], ['a']), ['b']);
+  assert.deepEqual(mergeTags([], ['#Review', 'review'], []), ['Review']);
+
+  const many = Array.from({ length: MAX_TAGS_PER_SESSION + 4 }, (_, index) => `tag-${index}`);
+  assert.equal(mergeTags([], many, []).length, MAX_TAGS_PER_SESSION);
+});
+
+test('normalizePrefs supplies the board entry defaults and validates stored values', () => {
+  assert.deepEqual(normalizePrefs({}), {
+    archived: false,
+    groupBy: 'day',
+    collapsed: [...DEFAULT_COLLAPSED],
+    view: 'board',
+  });
+  assert.deepEqual(normalizePrefs({ groupBy: 'tag', view: 'list', archived: true, collapsed: ['x'] }), {
+    archived: true,
+    groupBy: 'tag',
+    collapsed: ['x'],
+    view: 'list',
+  });
+  assert.equal(normalizePrefs({ groupBy: 'bogus' }).groupBy, 'day');
+  assert.equal(normalizePrefs({ view: 'bogus' }).view, 'board');
+});
+
+test('normalizePrefs resets fold keys during migration only', () => {
+  assert.deepEqual(normalizePrefs({ collapsed: ['tag:x'] }, true).collapsed, [...DEFAULT_COLLAPSED]);
+  assert.deepEqual(normalizePrefs({ collapsed: ['tag:x'] }).collapsed, ['tag:x']);
+});
+
+test('isLegacyState detects version-1 documents and old group arrays', () => {
+  assert.equal(isLegacyState({ version: 1 }), true);
+  assert.equal(isLegacyState({ version: 2, groups: [] }), true);
+  assert.equal(isLegacyState({ version: 2 }), false);
+  assert.equal(isLegacyState(null), false);
+});
+
+test('normalizeState migrates version 1 by dropping groups and resetting folds', () => {
+  const migrated = normalizeState({
+    version: 1,
+    groups: [{ id: 'g1', path: '/tmp/x' }],
+    assignments: { 'session-1': 'g1' },
+    prefs: { archived: true, collapsed: ['other'] },
+    tags: { 'session-1': ['Review'] },
+    updatedAt: 5,
+  });
+  assert.equal(migrated.version, 2);
+  assert.equal(Object.hasOwn(migrated, 'groups'), false);
+  assert.equal(Object.hasOwn(migrated, 'assignments'), false);
+  assert.deepEqual(migrated.tags, { 'session-1': ['Review'] });
+  assert.deepEqual(migrated.prefs, {
+    archived: true,
+    groupBy: 'day',
+    collapsed: [...DEFAULT_COLLAPSED],
+    view: 'board',
+  });
+  assert.equal(migrated.updatedAt, 5);
+});
+
+test('normalizeState keeps version-2 preferences and normalizes tags', () => {
+  const state = normalizeState({
+    version: 2,
+    prefs: { groupBy: 'tag', view: 'list', collapsed: ['tag:x'] },
+    tags: {
+      'session-1': ['#Review', 'review', 'two words'],
+      'session-2': 'not-an-array',
+      '': ['ignored'],
+    },
+  });
+  assert.deepEqual(state.tags, { 'session-1': ['Review', 'two-words'] });
+  assert.deepEqual(state.prefs, {
+    archived: false,
+    groupBy: 'tag',
+    collapsed: ['tag:x'],
+    view: 'list',
+  });
+});
+
+test('emptyState returns independent documents', () => {
+  const first = emptyState();
+  first.prefs.collapsed.push('tag:x');
+  first.tags['session-1'] = ['a'];
+  const second = emptyState();
+  assert.deepEqual(second.prefs.collapsed, [...DEFAULT_COLLAPSED]);
+  assert.deepEqual(second.tags, {});
+});

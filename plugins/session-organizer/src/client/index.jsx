@@ -10,6 +10,7 @@
  * and tags live in `~/.dsh/session-organizer/state.json`.
  */
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { emptyState, isObject, normalizeState } from '../shared/document.js';
 
 const PANEL_ID = 'session-organizer';
 const NS = 'session-organizer';
@@ -18,7 +19,6 @@ const PREFS_URL = '/session-organizer/prefs';
 const TAGS_URL = '/session-organizer/tags';
 const AGENTS_URL = '/session-organizer/agents';
 const SAVE_DEBOUNCE_MS = 400;
-const MAX_TAGS_PER_SESSION = 12;
 
 const en = {
   'panel.label': 'All sessions',
@@ -265,37 +265,6 @@ const store = {
   },
 };
 
-/** @param {unknown} value @returns {boolean} */
-function isObject(value) {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-/** @param {unknown} value @returns {string} */
-function text(value) {
-  return typeof value === 'string' ? value : '';
-}
-
-/** @param {unknown} value @returns {string} */
-function normalizeTag(value) {
-  return String(value ?? '').trim().replace(/^#+/, '').replace(/\s+/g, '-').slice(0, 32);
-}
-
-/** @param {readonly string[]} existing @param {readonly unknown[]} add @param {readonly unknown[]} remove @returns {string[]} */
-function mergeTags(existing, add, remove) {
-  const removed = new Set((Array.isArray(remove) ? remove : [])
-    .map(tag => normalizeTag(tag).toLowerCase())
-    .filter(tag => tag !== ''));
-  const next = (Array.isArray(existing) ? existing : []).filter(tag => !removed.has(tag.toLowerCase()));
-  for (const raw of Array.isArray(add) ? add : []) {
-    const tag = normalizeTag(raw);
-    if (tag === '') continue;
-    if (next.some(existingTag => existingTag.toLowerCase() === tag.toLowerCase())) continue;
-    next.push(tag);
-    if (next.length >= MAX_TAGS_PER_SESSION) break;
-  }
-  return next;
-}
-
 /** @param {string} path @returns {string} */
 function normalizeSlashes(path) {
   return path.replace(/\\/g, '/');
@@ -345,49 +314,6 @@ function dayBucket(timestamp, now) {
   if (timestamp >= today - 86_400_000) return 'yesterday';
   if (timestamp >= today - 7 * 86_400_000) return 'week';
   return 'earlier';
-}
-
-/** @param {unknown} value @param {boolean} [resetCollapsed] @returns {{ archived: boolean, groupBy: string, collapsed: string[] }} */
-function normalizePrefs(value, resetCollapsed = false) {
-  const prefs = isObject(value) ? value : {};
-  const groupBy = ['day', 'tag', 'workspace', 'none'].includes(prefs.groupBy) ? prefs.groupBy : 'day';
-  const collapsed = resetCollapsed
-    ? ['day:earlier']
-    : Array.isArray(prefs.collapsed)
-      ? prefs.collapsed.filter(key => typeof key === 'string' && key !== '').slice(0, 100)
-      : ['day:earlier'];
-  const view = prefs.view === 'list' ? 'list' : 'board';
-  return { archived: prefs.archived === true, groupBy, collapsed, view };
-}
-
-/** @returns {object} */
-function emptyState() {
-  return {
-    version: 2,
-    tags: {},
-    prefs: { archived: false, groupBy: 'day', collapsed: ['day:earlier'], view: 'board' },
-    updatedAt: 0,
-  };
-}
-
-/** @param {unknown} value @returns {object} */
-function normalizeState(value) {
-  const raw = isObject(value) ? value : {};
-  const legacy = raw.version !== 2 || Array.isArray(raw.groups);
-  const tags = {};
-  if (isObject(raw.tags)) {
-    for (const [sessionId, list] of Object.entries(raw.tags)) {
-      if (sessionId === '' || sessionId.length > 200 || !Array.isArray(list)) continue;
-      const normalized = mergeTags([], list, []);
-      if (normalized.length > 0) tags[sessionId] = normalized;
-    }
-  }
-  return {
-    version: 2,
-    tags,
-    prefs: normalizePrefs(raw.prefs, legacy),
-    updatedAt: Number.isFinite(raw.updatedAt) ? Number(raw.updatedAt) : 0,
-  };
 }
 
 let prefsTimer = null;

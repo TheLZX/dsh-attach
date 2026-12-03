@@ -30,6 +30,67 @@ __export(index_exports, {
 });
 module.exports = __toCommonJS(index_exports);
 var import_react = require("react");
+
+// src/shared/document.js
+var MAX_TAG_LENGTH = 32;
+var MAX_TAGS_PER_SESSION = 12;
+var GROUP_BY = ["day", "tag", "workspace", "none"];
+var DEFAULT_COLLAPSED = ["day:earlier"];
+function isObject(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function normalizeTag(value) {
+  return String(value ?? "").trim().replace(/^#+/, "").replace(/\s+/g, "-").slice(0, MAX_TAG_LENGTH);
+}
+function mergeTags(existing, add, remove) {
+  const removed = new Set((Array.isArray(remove) ? remove : []).map((tag) => normalizeTag(tag).toLowerCase()).filter((tag) => tag !== ""));
+  const next = (Array.isArray(existing) ? existing : []).filter((tag) => !removed.has(tag.toLowerCase()));
+  for (const raw of Array.isArray(add) ? add : []) {
+    const tag = normalizeTag(raw);
+    if (tag === "") continue;
+    if (next.some((existingTag) => existingTag.toLowerCase() === tag.toLowerCase())) continue;
+    next.push(tag);
+    if (next.length >= MAX_TAGS_PER_SESSION) break;
+  }
+  return next;
+}
+function normalizePrefs(value, resetCollapsed = false) {
+  const prefs = isObject(value) ? value : {};
+  const groupBy = typeof prefs.groupBy === "string" && GROUP_BY.includes(prefs.groupBy) ? prefs.groupBy : "day";
+  const collapsed = resetCollapsed ? [...DEFAULT_COLLAPSED] : Array.isArray(prefs.collapsed) ? prefs.collapsed.filter((key) => typeof key === "string" && key !== "").slice(0, 100) : [...DEFAULT_COLLAPSED];
+  const view = prefs.view === "list" ? "list" : "board";
+  return { archived: prefs.archived === true, groupBy, collapsed, view };
+}
+function isLegacyState(value) {
+  return isObject(value) && (value.version !== 2 || Array.isArray(value.groups));
+}
+function normalizeState(value) {
+  const raw = isObject(value) ? value : {};
+  const tags = {};
+  if (isObject(raw.tags)) {
+    for (const [sessionId, list] of Object.entries(raw.tags)) {
+      if (sessionId === "" || sessionId.length > 200 || !Array.isArray(list)) continue;
+      const normalized = mergeTags([], list, []);
+      if (normalized.length > 0) tags[sessionId] = normalized;
+    }
+  }
+  return {
+    version: 2,
+    tags,
+    prefs: normalizePrefs(raw.prefs, isLegacyState(raw)),
+    updatedAt: Number.isFinite(raw.updatedAt) ? Number(raw.updatedAt) : 0
+  };
+}
+function emptyState() {
+  return {
+    version: 2,
+    tags: {},
+    prefs: { archived: false, groupBy: "day", collapsed: [...DEFAULT_COLLAPSED], view: "board" },
+    updatedAt: 0
+  };
+}
+
+// src/client/index.jsx
 var import_jsx_runtime = require("react/jsx-runtime");
 var PANEL_ID = "session-organizer";
 var NS = "session-organizer";
@@ -38,7 +99,6 @@ var PREFS_URL = "/session-organizer/prefs";
 var TAGS_URL = "/session-organizer/tags";
 var AGENTS_URL = "/session-organizer/agents";
 var SAVE_DEBOUNCE_MS = 400;
-var MAX_TAGS_PER_SESSION = 12;
 var en = {
   "panel.label": "All sessions",
   "shortcut.open": "Open all sessions",
@@ -279,27 +339,6 @@ var store = {
     for (const listener of [...store.listeners]) listener();
   }
 };
-function isObject(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-function text(value) {
-  return typeof value === "string" ? value : "";
-}
-function normalizeTag(value) {
-  return String(value ?? "").trim().replace(/^#+/, "").replace(/\s+/g, "-").slice(0, 32);
-}
-function mergeTags(existing, add, remove) {
-  const removed = new Set((Array.isArray(remove) ? remove : []).map((tag) => normalizeTag(tag).toLowerCase()).filter((tag) => tag !== ""));
-  const next = (Array.isArray(existing) ? existing : []).filter((tag) => !removed.has(tag.toLowerCase()));
-  for (const raw of Array.isArray(add) ? add : []) {
-    const tag = normalizeTag(raw);
-    if (tag === "") continue;
-    if (next.some((existingTag) => existingTag.toLowerCase() === tag.toLowerCase())) continue;
-    next.push(tag);
-    if (next.length >= MAX_TAGS_PER_SESSION) break;
-  }
-  return next;
-}
 function normalizeSlashes(path) {
   return path.replace(/\\/g, "/");
 }
@@ -336,39 +375,6 @@ function dayBucket(timestamp, now) {
   if (timestamp >= today - 864e5) return "yesterday";
   if (timestamp >= today - 7 * 864e5) return "week";
   return "earlier";
-}
-function normalizePrefs(value, resetCollapsed = false) {
-  const prefs = isObject(value) ? value : {};
-  const groupBy = ["day", "tag", "workspace", "none"].includes(prefs.groupBy) ? prefs.groupBy : "day";
-  const collapsed = resetCollapsed ? ["day:earlier"] : Array.isArray(prefs.collapsed) ? prefs.collapsed.filter((key) => typeof key === "string" && key !== "").slice(0, 100) : ["day:earlier"];
-  const view = prefs.view === "list" ? "list" : "board";
-  return { archived: prefs.archived === true, groupBy, collapsed, view };
-}
-function emptyState() {
-  return {
-    version: 2,
-    tags: {},
-    prefs: { archived: false, groupBy: "day", collapsed: ["day:earlier"], view: "board" },
-    updatedAt: 0
-  };
-}
-function normalizeState(value) {
-  const raw = isObject(value) ? value : {};
-  const legacy = raw.version !== 2 || Array.isArray(raw.groups);
-  const tags = {};
-  if (isObject(raw.tags)) {
-    for (const [sessionId, list] of Object.entries(raw.tags)) {
-      if (sessionId === "" || sessionId.length > 200 || !Array.isArray(list)) continue;
-      const normalized = mergeTags([], list, []);
-      if (normalized.length > 0) tags[sessionId] = normalized;
-    }
-  }
-  return {
-    version: 2,
-    tags,
-    prefs: normalizePrefs(raw.prefs, legacy),
-    updatedAt: Number.isFinite(raw.updatedAt) ? Number(raw.updatedAt) : 0
-  };
 }
 var prefsTimer = null;
 var prefsSaving = false;

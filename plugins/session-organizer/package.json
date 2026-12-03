@@ -36,6 +36,7 @@
     "dsh": "^0.2.3-alpha.2"
   },
   "scripts": {
-    "build": "node scripts/build-client.mjs"
+    "build": "node scripts/build-client.mjs",
+    "test": "node --test test/*.test.js"
   }
 }

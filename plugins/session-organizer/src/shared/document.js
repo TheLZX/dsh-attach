@@ -1,0 +1,124 @@
+/**
+ * The organizer document: tags per Session and view preferences.
+ *
+ * This module is the single definition of the tag and preference rules. The
+ * Host imports it to normalize what it reads and writes; the Client bundles it
+ * through esbuild, so the two halves cannot drift. It has no Node or React
+ * dependencies.
+ *
+ * Document shape (version 2):
+ * `{ version: 2, tags: { [sessionId]: string[] }, prefs, updatedAt }`
+ * Version 1 carried plugin-owned groups; they are dropped, because grouping
+ * is derived from tags and attributes instead of stored as an entity.
+ */
+
+/** Longest accepted tag, in characters. */
+export const MAX_TAG_LENGTH = 32;
+
+/** Distinct tags kept per Session. */
+export const MAX_TAGS_PER_SESSION = 12;
+
+/** Supported list-view groupings. */
+export const GROUP_BY = ['day', 'tag', 'workspace', 'none'];
+
+/** The collapse keys a fresh document starts with. */
+export const DEFAULT_COLLAPSED = ['day:earlier'];
+
+/** @param {unknown} value @returns {value is Record<string, unknown>} */
+export function isObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/**
+ * One tag spelling: no leading '#', single dashes, bounded length.
+ * @param {unknown} value
+ * @returns {string}
+ */
+export function normalizeTag(value) {
+  return String(value ?? '')
+    .trim()
+    .replace(/^#+/, '')
+    .replace(/\s+/g, '-')
+    .slice(0, MAX_TAG_LENGTH);
+}
+
+/**
+ * Apply removals and additions, deduplicating case-insensitively.
+ * @param {readonly string[]} existing
+ * @param {readonly unknown[] | undefined} add
+ * @param {readonly unknown[] | undefined} remove
+ * @returns {string[]}
+ */
+export function mergeTags(existing, add, remove) {
+  const removed = new Set((Array.isArray(remove) ? remove : [])
+    .map(tag => normalizeTag(tag).toLowerCase())
+    .filter(tag => tag !== ''));
+  const next = (Array.isArray(existing) ? existing : []).filter(tag => !removed.has(tag.toLowerCase()));
+  for (const raw of Array.isArray(add) ? add : []) {
+    const tag = normalizeTag(raw);
+    if (tag === '') continue;
+    if (next.some(existingTag => existingTag.toLowerCase() === tag.toLowerCase())) continue;
+    next.push(tag);
+    if (next.length >= MAX_TAGS_PER_SESSION) break;
+  }
+  return next;
+}
+
+/**
+ * @param {unknown} value
+ * @param {boolean} [resetCollapsed] - Drop the previous layout's fold keys while migrating.
+ * @returns {{ archived: boolean, groupBy: string, collapsed: string[], view: 'board' | 'list' }}
+ */
+export function normalizePrefs(value, resetCollapsed = false) {
+  const prefs = isObject(value) ? value : {};
+  const groupBy = typeof prefs.groupBy === 'string' && GROUP_BY.includes(prefs.groupBy) ? prefs.groupBy : 'day';
+  const collapsed = resetCollapsed
+    ? [...DEFAULT_COLLAPSED]
+    : Array.isArray(prefs.collapsed)
+      ? prefs.collapsed.filter(key => typeof key === 'string' && key !== '').slice(0, 100)
+      : [...DEFAULT_COLLAPSED];
+  const view = prefs.view === 'list' ? 'list' : 'board';
+  return { archived: prefs.archived === true, groupBy, collapsed, view };
+}
+
+/**
+ * Whether a stored document predates the tags-only shape.
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+export function isLegacyState(value) {
+  return isObject(value) && (value.version !== 2 || Array.isArray(value.groups));
+}
+
+/**
+ * Coerce a stored document into version 2, dropping unknown and invalid rows.
+ * @param {unknown} value
+ * @returns {object}
+ */
+export function normalizeState(value) {
+  const raw = isObject(value) ? value : {};
+  const tags = {};
+  if (isObject(raw.tags)) {
+    for (const [sessionId, list] of Object.entries(raw.tags)) {
+      if (sessionId === '' || sessionId.length > 200 || !Array.isArray(list)) continue;
+      const normalized = mergeTags([], list, []);
+      if (normalized.length > 0) tags[sessionId] = normalized;
+    }
+  }
+  return {
+    version: 2,
+    tags,
+    prefs: normalizePrefs(raw.prefs, isLegacyState(raw)),
+    updatedAt: Number.isFinite(raw.updatedAt) ? Number(raw.updatedAt) : 0,
+  };
+}
+
+/** @returns {object} a fresh document with independent arrays. */
+export function emptyState() {
+  return {
+    version: 2,
+    tags: {},
+    prefs: { archived: false, groupBy: 'day', collapsed: [...DEFAULT_COLLAPSED], view: 'board' },
+    updatedAt: 0,
+  };
+}

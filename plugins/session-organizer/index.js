@@ -14,6 +14,15 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
+import {
+  emptyState,
+  isLegacyState,
+  isObject,
+  mergeTags,
+  normalizePrefs,
+  normalizeState,
+} from './src/shared/document.js';
+
 /** Stable Cordis plugin name. */
 export const name = 'dsh-session-organizer';
 
@@ -22,9 +31,6 @@ const PREFS_ROUTE = '/session-organizer/prefs';
 const TAGS_ROUTE = '/session-organizer/tags';
 const AGENTS_ROUTE = '/session-organizer/agents';
 const MAX_BODY_BYTES = 512 * 1024;
-const MAX_TAGS_PER_SESSION = 12;
-const MAX_TAG_LENGTH = 32;
-const GROUP_BY = ['day', 'tag', 'workspace', 'none'];
 
 /**
  * Resolve the DSH data directory.
@@ -39,94 +45,6 @@ function dshHome(env = process.env) {
 /** @returns {string} */
 function stateFile() {
   return join(dshHome(), 'session-organizer', 'state.json');
-}
-
-/** @param {unknown} value @returns {value is Record<string, unknown>} */
-function isObject(value) {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-/**
- * One tag spelling: no leading '#', single dashes, bounded length.
- * @param {unknown} value
- * @returns {string}
- */
-function normalizeTag(value) {
-  return String(value ?? '')
-    .trim()
-    .replace(/^#+/, '')
-    .replace(/\s+/g, '-')
-    .slice(0, MAX_TAG_LENGTH);
-}
-
-/**
- * Apply removals and additions, deduplicating case-insensitively.
- * @param {readonly string[]} existing
- * @param {readonly unknown[] | undefined} add
- * @param {readonly unknown[] | undefined} remove
- * @returns {string[]}
- */
-function mergeTags(existing, add, remove) {
-  const removed = new Set((Array.isArray(remove) ? remove : [])
-    .map(tag => normalizeTag(tag).toLowerCase())
-    .filter(tag => tag !== ''));
-  const next = (Array.isArray(existing) ? existing : []).filter(tag => !removed.has(tag.toLowerCase()));
-  for (const raw of Array.isArray(add) ? add : []) {
-    const tag = normalizeTag(raw);
-    if (tag === '') continue;
-    if (next.some(existingTag => existingTag.toLowerCase() === tag.toLowerCase())) continue;
-    next.push(tag);
-    if (next.length >= MAX_TAGS_PER_SESSION) break;
-  }
-  return next;
-}
-
-/**
- * @param {unknown} value
- * @param {boolean} [resetCollapsed] - Drop the previous layout's fold keys while migrating.
- * @returns {{ archived: boolean, groupBy: string, collapsed: string[] }}
- */
-function normalizePrefs(value, resetCollapsed = false) {
-  const prefs = isObject(value) ? value : {};
-  const groupBy = typeof prefs.groupBy === 'string' && GROUP_BY.includes(prefs.groupBy) ? prefs.groupBy : 'day';
-  const collapsed = resetCollapsed
-    ? ['day:earlier']
-    : Array.isArray(prefs.collapsed)
-      ? prefs.collapsed.filter(key => typeof key === 'string' && key !== '').slice(0, 100)
-      : ['day:earlier'];
-  const view = prefs.view === 'list' ? 'list' : 'board';
-  return { archived: prefs.archived === true, groupBy, collapsed, view };
-}
-
-/**
- * Coerce the stored document into version 2. Version 1 carried plugin-owned
- * groups; they are dropped, because grouping is now derived from tags and
- * attributes rather than stored as an entity.
- * @param {unknown} value
- * @returns {object}
- */
-function normalizeState(value) {
-  const raw = isObject(value) ? value : {};
-  const migrated = raw.version !== 2 || Array.isArray(raw.groups);
-  const tags = {};
-  if (isObject(raw.tags)) {
-    for (const [sessionId, list] of Object.entries(raw.tags)) {
-      if (sessionId === '' || sessionId.length > 200 || !Array.isArray(list)) continue;
-      const normalized = mergeTags([], list, []);
-      if (normalized.length > 0) tags[sessionId] = normalized;
-    }
-  }
-  return {
-    version: 2,
-    tags,
-    prefs: normalizePrefs(raw.prefs, migrated),
-    updatedAt: Number.isFinite(raw.updatedAt) ? Number(raw.updatedAt) : 0,
-  };
-}
-
-/** @returns {object} */
-function emptyState() {
-  return { version: 2, tags: {}, prefs: { archived: false, groupBy: 'day', collapsed: ['day:earlier'], view: 'board' }, updatedAt: 0 };
 }
 
 /**
@@ -150,7 +68,7 @@ async function readDocument() {
   } catch {
     return { state: emptyState(), migrated: false };
   }
-  const migrated = isObject(raw) && (raw.version !== 2 || Array.isArray(raw.groups));
+  const migrated = isLegacyState(raw);
   return { state: normalizeState(raw), migrated };
 }
 
