@@ -674,30 +674,37 @@ function SessionsPanel({
     element?.scrollIntoView({ block: 'nearest' });
   }, [activeResultId]);
 
-  const renderRows = (rowList, highlightId = null) => rowList.map(row => (
-    <Fragment key={row.id}>
-      <SessionRow
-        row={row}
-        t={t}
-        current={row.id === currentId}
-        highlight={row.id === highlightId}
-        handlers={handlers}
-        onFilterTag={toggleFilterTag}
-        filterTag={filterTag}
-        readOnly={readOnly}
-      />
-      {!readOnly && tagEditor === row.id && (
-        <TagEditor
-          sessionId={row.id}
-          tags={row.tags}
+  // A Session can appear in more than one section (Tags view repeats a row
+  // per tag); the editor must render once per render pass.
+  const editorHosts = new Set();
+  const renderRows = (rowList, highlightId = null) => rowList.map((row) => {
+    const showEditor = !readOnly && tagEditor === row.id && !editorHosts.has(row.id);
+    if (showEditor) editorHosts.add(row.id);
+    return (
+      <Fragment key={row.id}>
+        <SessionRow
+          row={row}
           t={t}
-          onAdd={(id, tag) => mutateTags(id, { add: [tag] })}
-          onRemove={(id, tag) => mutateTags(id, { remove: [tag] })}
-          onClose={() => { setTagEditor(null); }}
+          current={row.id === currentId}
+          highlight={row.id === highlightId}
+          handlers={handlers}
+          onFilterTag={toggleFilterTag}
+          filterTag={filterTag}
+          readOnly={readOnly}
         />
-      )}
-    </Fragment>
-  ));
+        {showEditor && (
+          <TagEditor
+            sessionId={row.id}
+            tags={row.tags}
+            t={t}
+            onAdd={(id, tag) => mutateTags(id, { add: [tag] })}
+            onRemove={(id, tag) => mutateTags(id, { remove: [tag] })}
+            onClose={() => { setTagEditor(null); }}
+          />
+        )}
+      </Fragment>
+    );
+  });
 
   const selectedTagLabel = filterTag === null
     ? ''

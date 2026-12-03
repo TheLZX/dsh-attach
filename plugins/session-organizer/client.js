@@ -1239,34 +1239,39 @@ function SessionsPanel({
     const element = bodyRef.current.querySelector(`[data-session-id="${CSS.escape(activeResultId)}"]`);
     element?.scrollIntoView({ block: "nearest" });
   }, [activeResultId]);
-  const renderRows = (rowList, highlightId = null) => rowList.map((row) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_react.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-      SessionRow,
-      {
-        row,
-        t,
-        current: row.id === currentId,
-        highlight: row.id === highlightId,
-        handlers,
-        onFilterTag: toggleFilterTag,
-        filterTag,
-        readOnly
-      }
-    ),
-    !readOnly && tagEditor === row.id && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-      TagEditor,
-      {
-        sessionId: row.id,
-        tags: row.tags,
-        t,
-        onAdd: (id, tag) => mutateTags(id, { add: [tag] }),
-        onRemove: (id, tag) => mutateTags(id, { remove: [tag] }),
-        onClose: () => {
-          setTagEditor(null);
+  const editorHosts = /* @__PURE__ */ new Set();
+  const renderRows = (rowList, highlightId = null) => rowList.map((row) => {
+    const showEditor = !readOnly && tagEditor === row.id && !editorHosts.has(row.id);
+    if (showEditor) editorHosts.add(row.id);
+    return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_react.Fragment, { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+        SessionRow,
+        {
+          row,
+          t,
+          current: row.id === currentId,
+          highlight: row.id === highlightId,
+          handlers,
+          onFilterTag: toggleFilterTag,
+          filterTag,
+          readOnly
         }
-      }
-    )
-  ] }, row.id));
+      ),
+      showEditor && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+        TagEditor,
+        {
+          sessionId: row.id,
+          tags: row.tags,
+          t,
+          onAdd: (id, tag) => mutateTags(id, { add: [tag] }),
+          onRemove: (id, tag) => mutateTags(id, { remove: [tag] }),
+          onClose: () => {
+            setTagEditor(null);
+          }
+        }
+      )
+    ] }, row.id);
+  });
   const selectedTagLabel = filterTag === null ? "" : tagCounts.find(([key]) => key === filterTag)?.[1].label ?? filterTag;
   const emptyMessage = filterTag !== null ? t("panel.noTagMatch", { tag: selectedTagLabel }) : t("panel.empty");
   const showEmpty = !searching && rows.rows.length === 0 && rows.archivedHidden === 0 && snapshot.status === "ready";

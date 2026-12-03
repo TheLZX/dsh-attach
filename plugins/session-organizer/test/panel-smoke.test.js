@@ -17,7 +17,7 @@ const code = readFileSync(new URL('../client.js', import.meta.url), 'utf8');
 const noop = () => {};
 const Fragment = Symbol('Fragment');
 
-function loadPanel(snapshot) {
+function loadPanel(snapshot, { initialState = {} } = {}) {
   let captured;
   const fakeWindow = {
     __ModuleLoader__: { load(options) { captured = options; } },
@@ -27,9 +27,13 @@ function loadPanel(snapshot) {
   new Function('window', code)(fakeWindow);
   assert.ok(captured !== undefined, 'the bundle did not register a module');
 
+  let hookIndex = 0;
   const reactStub = {
     Fragment,
     useState(initial) {
+      const index = hookIndex;
+      hookIndex += 1;
+      if (Object.hasOwn(initialState, index)) return [initialState[index], noop];
       return [typeof initial === 'function' ? initial() : initial, noop];
     },
     useEffect: noop,
@@ -85,8 +89,8 @@ function walk(node, onNode) {
   walk(node.props?.children, onNode);
 }
 
-function renderPanel(snapshot, { list, statuses, workspaces }) {
-  const Panel = loadPanel(snapshot);
+function renderPanel(snapshot, { list, statuses, workspaces }, options = {}) {
+  const Panel = loadPanel(snapshot, options);
   const props = {
     t: key => key,
     useSessions: selector => selector(list),
@@ -101,13 +105,17 @@ function renderPanel(snapshot, { list, statuses, workspaces }) {
   };
   const classes = new Set();
   const disabled = [];
+  let tagEditors = 0;
   let nodes = 0;
   walk(Panel(props), (node) => {
     nodes += 1;
-    if (typeof node.props?.className === 'string') classes.add(node.props.className);
+    if (typeof node.props?.className === 'string') {
+      classes.add(node.props.className);
+      if (node.props.className.split(/\s+/).includes('so-tagEditor')) tagEditors += 1;
+    }
     if (node.props?.disabled === true) disabled.push(node);
   });
-  return { nodes, classes, disabled };
+  return { nodes, classes, disabled, tagEditors };
 }
 
 const NOW = Date.now();
@@ -181,6 +189,20 @@ test('a read-only document disables tag editing and preference controls', () => 
 
   const board = renderPanel(ready({ writable: false }), fixture({ extraOld: true }));
   assert.ok(board.disabled.some(node => node.props?.children === 'panel.openTimeline'));
+});
+
+test('a multi-tag Session renders exactly one tag editor in Tags view', () => {
+  const data = fixture({ tags: { 'session-1': ['a', 'b'] } });
+  const snapshot = ready({
+    state: {
+      version: 2,
+      tags: { 'session-1': ['a', 'b'] },
+      prefs: { archived: false, groupBy: 'tag', collapsed: [], view: 'list' },
+      updatedAt: 1,
+    },
+  });
+  const { tagEditors } = renderPanel(snapshot, data, { initialState: { 2: 'session-1' } });
+  assert.equal(tagEditors, 1);
 });
 
 test('the list view renders a tagged, agent-running row', () => {
