@@ -78,6 +78,22 @@ test('job output panel renders text and routes kill/scroll keys', () => {
   assert.equal(closed, 1);
 });
 
+test('job output panel scrolls with the mouse wheel', () => {
+  const panel = new JobOutputPanel('Job bash-a', {});
+  panel.setText(Array.from({ length: 100 }, (_, index) => `line ${index}`).join('\n'));
+  panel.render(80);
+  const bottom = panel.scroll;
+  assert.ok(bottom > 0, 'fixture is taller than one page');
+
+  assert.deepEqual(panel.handleMouse({ type: 'wheel', wheelDelta: -3 }), { handled: true });
+  assert.ok(panel.scroll < bottom, 'wheel up moves toward the top');
+  panel.handleMouse({ type: 'wheel', wheelDelta: -1000 });
+  assert.equal(panel.scroll, 0, 'wheel up clamps at the top');
+  panel.handleMouse({ type: 'wheel', wheelDelta: 1000 });
+  assert.equal(panel.scroll, panel.maxScroll, 'wheel down clamps at the bottom');
+  assert.equal(panel.handleMouse({ type: 'click' }), undefined, 'non-wheel mouse events are left alone');
+});
+
 test('job output header shows every command line', () => {
   const panel = new JobOutputPanel('Job bash-a', {});
   const command = ['export A=1', 'export B=2', 'export C=3', 'export D=4'].join('\n');
