@@ -48,6 +48,31 @@ test('openPicker wires FilterList, PickerPanel and a modal slot', () => {
   assert.equal(tui.overlays.length, 1);
 });
 
+test('picker wheel moves the selection and clamps at the ends', () => {
+  const tui = makeTui();
+  const modals = new ModalHost(tui, () => 'editor');
+  const picker = openPicker({
+    modals,
+    tui,
+    title: 'Pick one',
+    items: [
+      { value: 'a', label: 'Alpha' },
+      { value: 'b', label: 'Beta' },
+      { value: 'c', label: 'Gamma' },
+    ],
+  });
+
+  assert.deepEqual(picker.panel.handleMouse({ type: 'wheel', wheelDelta: 3 }), { handled: true });
+  assert.equal(picker.list.selectedIndex, 1);
+  picker.panel.handleMouse({ type: 'wheel', wheelDelta: 3 });
+  assert.equal(picker.list.selectedIndex, 2);
+  picker.panel.handleMouse({ type: 'wheel', wheelDelta: 3 });
+  assert.equal(picker.list.selectedIndex, 2, 'clamps at the last row');
+  picker.panel.handleMouse({ type: 'wheel', wheelDelta: -3 });
+  assert.equal(picker.list.selectedIndex, 1);
+  assert.equal(picker.panel.handleMouse({ type: 'click' }), undefined);
+});
+
 test('setPickerItems preserves the selected value and updates the title', () => {
   const tui = makeTui();
   const modals = new ModalHost(tui, () => 'editor');
