@@ -75,3 +75,14 @@ test('close and closeAll hide overlays and restore focus only when asked', () =>
   assert.equal(tui.focused, 'editor');
   assert.equal(modals.names().length, 0);
 });
+
+test('a modal without a wheel handler still consumes wheel events', () => {
+  const tui = makeTui();
+  const modals = new ModalHost(tui, () => 'editor');
+  const component = { name: 'plain' };
+
+  modals.open('plain', component);
+  assert.equal(typeof component.handleMouse, 'function');
+  assert.deepEqual(component.handleMouse({ type: 'wheel', wheelDelta: 3 }), { handled: true });
+  assert.equal(component.handleMouse({ type: 'click' }), undefined);
+});
