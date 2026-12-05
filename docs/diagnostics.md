@@ -55,6 +55,19 @@ done
 - `DSH_ATTACH_KEYS=1` logs raw keys (may include prompt text); temporary use.
 - `Esc` on the initial picker does not exit; use `Ctrl+C` twice or `/quit`.
 
+## Herdr pane state
+
+```sh
+herdr pane get "$HERDR_PANE_ID"
+herdr agent list
+```
+
+A pane whose sidebar state never changes while the TUI is clearly idle is
+usually owned by another integration: if `agent_session.source` is not
+`dsh-attach-<pid>`, a Herdr-integrated agent started by a model shell command
+recorded its own conversation there. The client reclaims such a pane before its
+next state report; see [Herdr](herdr.md#pane-ownership).
+
 ## Performance
 
 - **Render cache**: only rows whose fields or width changed reflow.

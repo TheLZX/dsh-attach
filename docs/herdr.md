@@ -58,6 +58,24 @@ Session title is reported as Herdr `title` and `display_agent`, so navigator and
 Agent sidebar rows show the session name. Default `agent` rows use
 `display_agent`; custom rows using `terminal_title` are unaffected.
 
+## Pane ownership
+
+`dsh-attach` is not one of Herdr's built-in agent sources, so Herdr ignores its
+`--agent-session-id` and keeps the pane only while nothing else records a
+session there. Model shell commands inherit `HERDR_*` (see above), and a Herdr
+integrated agent they run — Antigravity, Claude Code, Codex, and so on —
+reports its own conversation into the DSH pane. Herdr then treats that session
+as the pane's: later `report-agent` calls from `dsh-attach` are dropped and the
+pane keeps its last state (`herdr pane get <pane>` shows `agent_session` with a
+foreign `source`).
+
+Before each state report the client asks Herdr for the pane and, when a foreign
+session is present, clears its own authority so the queued report recreates the
+agent record, its resume command, and the pane title. The check and the clear
+use `HERDR_SOCKET_PATH`; without a socket path reports are sent as before. A
+clear only works while the client still holds the pane — if another integration
+holds it, restarting Herdr or closing the pane is the only way out.
+
 ## Subagent peek
 
 `/peek` toggles the compact subagent peek. It uses one extra bridge connection
