@@ -4,7 +4,7 @@ import test from 'node:test';
 
 import { stripTerminalSequences } from '@earendil-works/pi-tui';
 
-import { AssistantRow } from '../lib/client/transcript.js';
+import { AssistantRow, NoteRow, ReasoningRow } from '../lib/client/transcript.js';
 import { AttachApp } from '../lib/client/app.js';
 import { normalizeInbox } from '../lib/client/inbox.js';
 
@@ -225,9 +225,16 @@ test('the app starts, opens a session, and survives slash autocomplete', async (
   try {
     for (let attempt = 0; attempt < 100 && app.state.sessionId !== 's1'; attempt += 1) await wait(5);
     assert.equal(app.state.sessionId, 's1');
+    // A bare autolink has no separate label, and rows that are not message
+    // bodies (reasoning, notes) must not contribute references.
+    const bareRow = new AssistantRow('see https://example.com/bare');
+    bareRow.finalize();
+    app.rows.push(bareRow);
     const assistantRow = new AssistantRow('Read [x](https://example.com/x) and ![i](/tmp/i.png).');
     assistantRow.finalize();
     app.rows.push(assistantRow);
+    app.rows.push(new ReasoningRow('thinking about https://example.com/hidden'));
+    app.rows.push(new NoteRow('cannot open https://example.com/note'));
 
     // Herdr reporting is best-effort; the pane fallback for an untitled
     // session matches the header (short session id), and a failed open clears
@@ -443,6 +450,15 @@ test('the app starts, opens a session, and survives slash autocomplete', async (
     assert.equal(app.modals.has('picker'), true, 'links picker opens');
     const linksPanel = app.modals.get('picker').component.panel;
     assert.match(linksPanel.hint, /c copy/u);
+    assert.deepEqual(
+      linksPanel.list.items.map((item) => item.label).slice(0, 3),
+      [
+        'link x · https://example.com/x',
+        'image i · /tmp/i.png',
+        'link https://example.com/bare',
+      ],
+      'reasoning and notes are ignored and autolinks are not labelled twice',
+    );
     linksPanel.handleInput('c');
     await wait(20);
     assert.deepEqual(copies, ['https://example.com/x'], 'c copies without closing');

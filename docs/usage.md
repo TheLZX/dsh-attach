@@ -93,8 +93,7 @@ raw targets, newest first. These are exactly the targets the rendered
 transcript can hide: an image shows only its alt text, and a link shows only
 its label while OSC 8 hyperlinks are enabled. `c` copies the raw target and
 keeps the picker open for copying several; `enter` copies and closes; `o`
-opens web targets (`http(s)://`) in the browser and declines other schemes. Only assistant and user message bodies are scanned; tool results are
-not.
+opens web targets (`http(s)://`) in the browser and declines other schemes. Only assistant and user message bodies are scanned; reasoning previews, notes and tool results are not.
 
 ### Prompt and output files
 
@@ -683,9 +682,11 @@ complete as `/name` with a `skill` label and argument hint, unless shadowed.
 
 ## Links
 
-`/links` collects HTTP(S) links from the loaded transcript. `Enter` copies the
-selected URL to the system clipboard and `o` opens it with the platform browser.
-This is the fallback for terminals that do not support OSC 8 hyperlinks.
+`/links` collects the references in assistant and user message bodies from the
+loaded transcript; reasoning, notes and tool output are ignored. `Enter` copies
+the selected URL to the system clipboard and `o` opens it with the platform
+browser. This is the fallback for terminals that do not support OSC 8
+hyperlinks.
 
 ## Rewind
 
