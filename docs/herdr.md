@@ -57,8 +57,8 @@ Requires Herdr 0.9.0+, Node.js `^22.19.0 || >=24.0.0`, and relinking after
 upgrading a local checkout.
 
 ```text
-/subagents-preview        # up to two running subagents
-/subagents-preview 1      # one
+/subagent preview         # up to two running subagents
+/subagent preview 1       # one
 ```
 
 Only running subagents in the current lineage are opened. Panes are read-only,
@@ -94,7 +94,7 @@ Requires a TTY; no approval/question UI. Stays open unless
 
 | Command | Purpose |
 |---|---|
-| `/subagents-preview [count]` | Open 1–2 managed preview panes. |
+| `/subagent preview [count]` | Open 1–2 managed preview panes. |
 | `/subagents` | List lineage in the TUI. |
 | `/peek` | Toggle subagent peek. |
 | `/parent` | Return to the parent session. |

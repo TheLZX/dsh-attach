@@ -84,7 +84,6 @@ test('local commands expose grouped navigation', () => {
   for (const name of ['session', 'rename', 'subagent', 'parent', 'desktop', 'rewind', 'links', 'image', 'job', 'skills', 'todo', 'detail', 'approvals', 'sandbox', 'history', 'goal', 'plan']) {
     assert.ok(items.some((item) => item.name === name), name);
   }
-  assert.equal(items.some((item) => item.name === 'job-output'), false, 'aliases marked hidden stay out of completion');
   assert.ok(items.some((item) => item.name === 'model'), 'visible commands stay in completion');
 });
 
@@ -159,8 +158,6 @@ test('local command items expose grouped, resume and model argument completion',
     'list',
     'continue ',
     'interrupt ',
-    'stop ',
-    'cancel ',
     'preview ',
     'parent',
     'peek',

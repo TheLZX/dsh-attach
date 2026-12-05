@@ -353,7 +353,7 @@ test('the app starts, opens a session, and survives slash autocomplete', async (
     assert.equal(app.modals.has('queue'), false, 'escape closes the queue slot');
     assert.equal(app.queueManagerPanel, null);
 
-    app.editor.setText('/jobs');
+    app.editor.setText('/job');
     app.editor.handleInput('\r');
     await wait(50);
     assert.equal(app.modals.has('jobs'), true, 'jobs panel owns a modal slot');
@@ -411,7 +411,7 @@ test('the app starts, opens a session, and survives slash autocomplete', async (
     await wait(20);
     assert.equal(app.modals.has('info'), false, 'info closes through its panel callback');
 
-    app.editor.setText('/sessions');
+    app.editor.setText('/session');
     app.editor.handleInput('\r');
     await wait(50);
     assert.equal(app.modals.has('picker'), true, 'session picker uses the shared picker slot');
@@ -420,7 +420,7 @@ test('the app starts, opens a session, and survives slash autocomplete', async (
     assert.equal(app.modals.has('picker'), false, 'escape closes the shared picker slot');
 
     // Drafts and pending images belong to the session that owned them.
-    app.editor.setText('/sessions');
+    app.editor.setText('/session');
     app.editor.handleInput('\r');
     await wait(50);
     const firstPicker = app.modals.get('picker').component.panel;
@@ -434,7 +434,7 @@ test('the app starts, opens a session, and survives slash autocomplete', async (
     assert.equal(app.editor.getText(), '', 'another session gets its own empty draft');
     assert.equal(app.pendingImages.length, 0, 'images do not leak across sessions');
 
-    app.editor.setText('/sessions');
+    app.editor.setText('/session');
     app.editor.handleInput('\r');
     await wait(50);
     const secondPicker = app.modals.get('picker').component.panel;
@@ -448,7 +448,7 @@ test('the app starts, opens a session, and survives slash autocomplete', async (
 
     // Session-picker lifecycle actions.
     client.requestCalls.length = 0;
-    app.editor.setText('/sessions');
+    app.editor.setText('/session');
     app.editor.handleInput('\r');
     await wait(50);
     app.modals.get('picker').component.panel.handleInput('f');
@@ -457,7 +457,7 @@ test('the app starts, opens a session, and survives slash autocomplete', async (
     assert.equal(app.state.sessionId, 'fork-1');
 
     client.requestCalls.length = 0;
-    app.editor.setText('/sessions');
+    app.editor.setText('/session');
     app.editor.handleInput('\r');
     await wait(50);
     app.modals.get('picker').component.panel.handleInput('a');
@@ -465,7 +465,7 @@ test('the app starts, opens a session, and survives slash autocomplete', async (
     assert.ok(client.requestCalls.some((call) => call.method === 'session.archive'), 'a archives the selected session');
 
     client.requestCalls.length = 0;
-    app.editor.setText('/sessions');
+    app.editor.setText('/session');
     app.editor.handleInput('\r');
     await wait(50);
     app.modals.get('picker').component.panel.handleInput('p');
@@ -492,7 +492,7 @@ test('the app starts, opens a session, and survives slash autocomplete', async (
     const createCall = client.requestCalls.find((call) => call.method === 'session.create');
     assert.equal(createCall?.params?.agentPreset, 'minimal', 'new sessions use the chosen preset');
 
-    app.editor.setText('/sessions');
+    app.editor.setText('/session');
     app.editor.handleInput('\r');
     await wait(50);
     const restoredPicker = app.modals.get('picker').component.panel;
@@ -649,7 +649,7 @@ test('the app starts, opens a session, and survives slash autocomplete', async (
 });
 
 
-test('continues and stops a subagent through commands and the picker', async () => {
+test('continues and interrupts a subagent through commands and the picker', async () => {
   const previous = process.env.DSH_ATTACH_NO_MOUSE;
   process.env.DSH_ATTACH_NO_MOUSE = '1';
   const terminal = { columns: 80, rows: 24 };
@@ -693,10 +693,10 @@ test('continues and stops a subagent through commands and the picker', async () 
     assert.deepEqual(client.control.at(-1), ['interrupt', { childId: 'child-1', parentSessionId: 's1' }]);
     assert.equal(app.modals.has('subagentConfirm'), false);
 
-    app.editor.setText('/subagent stop child-1');
+    app.editor.setText('/subagent interrupt child-1');
     app.editor.handleInput('\r');
     await wait(80);
-    assert.equal(app.modals.has('subagentConfirm'), true, 'command stop asks first');
+    assert.equal(app.modals.has('subagentConfirm'), true, 'command interrupt asks first');
     app.modals.get('subagentConfirm').component.handleInput('n');
     await wait(40);
     assert.equal(app.modals.has('subagentConfirm'), false);

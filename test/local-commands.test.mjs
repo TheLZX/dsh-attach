@@ -141,8 +141,6 @@ test('dispatches local command handlers', async () => {
     ['/subagent continue', ['continueAgent', '']],
     ['/subagent continue child-1 hello world', ['continueAgent', 'child-1 hello world']],
     ['/subagent interrupt child-1', ['interruptAgent', 'child-1']],
-    ['/subagent stop child-1', ['interruptAgent', 'child-1']],
-    ['/subagent cancel', ['interruptAgent', '']],
     ['/image', ['images']],
     ['/image list', ['images']],
     ['/image paste', ['pasteImage']],
@@ -157,7 +155,6 @@ test('dispatches local command handlers', async () => {
     ['/skills run clojure-eval', ['skillRun', 'clojure-eval', '']],
     ['/skills run clojure-eval report.pdf verbose', ['skillRun', 'clojure-eval', 'report.pdf verbose']],
     ['/todo', ['todos']],
-    ['/todos', ['todos']],
     ['/detail', ['detail', '']],
     ['/detail verbose', ['detail', 'verbose']],
     ['/btw where?', ['btw', 'where?']],
@@ -189,19 +186,8 @@ test('dispatches local command handlers', async () => {
     ['/plan approve', ['plan', { kind: 'approve' }]],
     ['/plan inspect the failing tests', ['plan', { kind: 'message', message: 'inspect the failing tests' }]],
     ['/plan edit the parser', ['plan', { kind: 'message', message: 'edit the parser' }]],
-    ['/sessions', ['sessions']],
     ['/reconnect', ['reconnect']],
-    ['/subagents', ['agents']],
-    ['/agents', ['agents']],
-    ['/jobs', ['jobs']],
-    ['/job-output abc', ['jobOutput', 'abc']],
-    ['/job-kill abc', ['killJob', 'abc']],
-    ['/subagents-preview review', ['previewAgents', 'review']],
-    ['/agents-preview review', ['previewAgents', 'review']],
     ['/peek', ['togglePeek']],
-    ['/paste-image', ['pasteImage']],
-    ['/images', ['images']],
-    ['/images clear', ['clearImages']],
     ['/parent', ['parent']],
     ['/resume abc', ['openSession', 'abc']],
     ['/resume', ['sessions']],
@@ -214,14 +200,12 @@ test('dispatches local command handlers', async () => {
     ['/find retry', ['find', 'retry']],
     ['/find', ['find', '']],
     ['/history', ['loadEarlierHistory']],
-    ['/earlier', ['loadEarlierHistory']],
     ['/model provider/model', ['model', 'provider/model']],
     ['/model', ['model', '']],
     ['/permission', ['permission', '']],
     ['/permission workspace-write', ['permission', 'workspace-write']],
     ['/status', ['status']],
     ['/quit', ['quit']],
-    ['/exit', ['quit']],
   ];
   for (const [line, expected] of cases) {
     calls.length = 0;
@@ -232,7 +216,7 @@ test('dispatches local command handlers', async () => {
 
 test('reports usage for commands with required arguments', async () => {
   const { value, calls } = context();
-  for (const line of ['/job-output', '/job-kill', '/rename', '/steer', '/job output', '/job kill', '/skills show', '/skills run', '/skills bad', '/image bad', '/subagent bad', '/session rename', '/session unarchive', '/session new --preset', '/session archive --bogus', '/session bad']) {
+  for (const line of ['/rename', '/steer', '/job output', '/job kill', '/skills show', '/skills run', '/skills bad', '/subagent bad', '/session rename', '/session unarchive', '/session new --preset', '/session archive --bogus', '/session bad']) {
     calls.length = 0;
     assert.equal(await executeLocalCommand(line, value), true);
     assert.equal(calls.length, 1);

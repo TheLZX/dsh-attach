@@ -794,7 +794,7 @@ Header/activity show lineage counts, e.g. `agents 1/27`.
 ```text
 /subagent list
 /subagent continue <id> <message>
-/subagent interrupt|stop|cancel [id]
+/subagent interrupt [id]
 /subagent parent
 /subagent peek
 ```

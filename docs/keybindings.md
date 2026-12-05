@@ -176,24 +176,24 @@ with `DSH_ATTACH_PREVIEW_EXIT_AFTER`; default stays open.
 | Command | Description |
 |---|---|
 | `/help` | Help. |
-| `/session [list|new [cwd] [--preset <id>]|resume [id]|rename <title>|fork [id]|archive [id] [--stop]|unarchive <id>|pin [id]|unpin [id]|presets|preset [id]|delete [id]]` | Session lifecycle. Aliases: `/sessions`, `/new`, `/resume`, `/rename`. |
+| `/session [list|new [cwd] [--preset <id>]|resume [id]|rename <title>|fork [id]|archive [id] [--stop]|unarchive <id>|pin [id]|unpin [id]|presets|preset [id]|delete [id]]` | Session lifecycle. Shortcuts: `/new`, `/resume`, `/rename`. |
 | `/reconnect` | Reconnect and reopen. |
-| `/subagent [list|continue [id] [text]|interrupt [id]|stop [id]|cancel [id]|preview [count]|parent|peek]` | Subagent control. Aliases: `/subagents`, `/subagents-preview`, `/peek`. |
+| `/subagent [list|continue [id] [text]|interrupt [id]|preview [count]|parent|peek]` | Subagent control. |
 | `/parent` | Parent session. |
 | `/desktop` | Raise DSH Desktop and select the current session through the bundled web client half. |
 | `/rewind [seq]` | Pick a user message and truncate the model-visible surface before it in place. |
 | `/links` | Search transcript links; `enter` copies, `o` opens in the browser. |
-| `/image [paste|list|clear]` | Clipboard images. Aliases: `/paste-image`, `/images`. |
-| `/job [list|output <id>|kill <id>]` | Jobs. Aliases: `/jobs`, `/job-output`, `/job-kill`. |
+| `/image [paste|list|clear]` | Clipboard images. |
+| `/job [list|output <id>|kill <id>]` | Jobs. |
 | `/skills [list|show <name>|run <name> [args...]]` | Searchable skill picker, details, or explicit invocation. |
-| `/todo` | Todo list. Alias: `/todos`. |
+| `/todo` | Todo list. |
 | `/goal [status|create <objective>|edit [objective]|pause|resume|complete|clear]` | Goal; complete/clear ask `y`. |
 | `/plan [status|enter [message]|exit|approve]` | Plan mode / plan review. |
 | `/cancel` | Cancel turn; confirms subagent interrupt. |
 | `/steer <text>` | Interrupt and steer. |
 | `/queue [text]` | Queue or open manager. |
 | `/find [text]` | Transcript search. |
-| `/history` | Older page. Alias: `/earlier`. |
+| `/history` | Older page. |
 | `/rename <title>` | Rename the current session. |
 | `/model [provider model]` | Session model: picker or direct switch. `/model default [provider model]` sets the new-session default; `Tab` in the picker toggles Session/Default. |
 | `/permission [mode]` | Picker or `read-only`/`workspace-write`/`danger-full-access`/`auto`. |
@@ -204,7 +204,7 @@ with `DSH_ATTACH_PREVIEW_EXIT_AFTER`; default stays open.
 | `/approvals [on|off|add <json>|remove <id>|suggest]` | Inspect or edit auto-approval; advanced settings belong in `auto-approve.toml`. |
 | `/sandbox [dirs|allow-dir <path>|revoke-dir <path>]` | List or change this session's runtime writable roots (requires Host `sandbox.roots`). |
 | `/status` | Session/status details. |
-| `/quit`, `/exit` | Exit without stopping Host work. |
+| `/quit` | Exit without stopping Host work. |
 
 Legacy hyphenated commands still work but are not listed in completion.
 
