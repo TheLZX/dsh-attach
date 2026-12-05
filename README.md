@@ -77,8 +77,9 @@ Useful orchestration settings are environment variables, so they need no
 custom flags: `DSH_ATTACH_REMOTE`, `DSH_ATTACH_SSH`, `DSH_ATTACH_PROFILE`,
 `DSH_ATTACH_MODEL`, `DSH_ATTACH_PERMISSION`, `DSH_ATTACH_CACHE_ROOT` (default
 `@session`), `DSH_ATTACH_APPROVALS`, `DSH_ATTACH_APPROVAL_RULES`, and
-`DSH_ATTACH_ALLOW_DIRS`. `--model provider/model` is forwarded; Claude aliases
-such as `sonnet` fall back to the DSH default model. Sessions started with any
+`DSH_ATTACH_ALLOW_DIRS`. `--model provider/model` is forwarded as a session-only switch; Claude aliases
+such as `sonnet` fall back to the DSH default model. The default model for new
+Sessions is changed explicitly with `/model default` in the TUI. Sessions started with any
 `MULTICA_*` fact are tagged `multica` through the session-organizer plugin, so
 Multica runs can be filtered and grouped in All sessions. See
 [Usage](docs/usage.md#multica-integration) for details.

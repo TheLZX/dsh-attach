@@ -58,7 +58,7 @@ function fakeClient({ sessionId = 's1', items = [], onPrompt } = {}) {
         return { supported: true, directory: params.directory, registered: true, directories: [params.directory], pending: [] };
       case 'commands.execute':
         return { executed: true, commandId: 'permission', result: undefined };
-      case 'session.selectModel':
+      case 'session.selectModelOnly':
         return { selection: { provider: params.provider, model: params.model } };
       case 'session.rename':
         return { renamed: true };
@@ -858,7 +858,7 @@ test('selects --model with the provider/model split at the first slash', async (
     },
   });
   await runExec(client, { prompt: 'work', model: 'openrouter/anthropic/claude' });
-  const selection = client.requests.find((entry) => entry.method === 'session.selectModel');
+  const selection = client.requests.find((entry) => entry.method === 'session.selectModelOnly');
   assert.deepEqual(selection.params, { provider: 'openrouter', model: 'anthropic/claude' });
 });
 

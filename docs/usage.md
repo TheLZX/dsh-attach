@@ -64,7 +64,11 @@ with a clear error instead of silently running under the old preset.
 you trust.
 
 `--model <provider/model>` splits at the first slash, so model ids that contain
-a slash keep their full name, and calls `session.selectModel` before the prompt.
+a slash keep their full name, and calls `session.selectModelOnly` before the
+prompt. It changes only this Session; the default model for new Sessions is
+unchanged. In the TUI, `/model` has the same session-only behavior; use
+`/model default` (or `Tab` in the model picker) to set the default without
+changing the current session. `/status` shows both selections.
 
 `--preset <id>` creates a new Session with that agent preset. It is rejected
 together with `-s/--session`; omit `--new` and the preset applies to the new
@@ -322,7 +326,8 @@ one JSON object per line. The agent speaks ACP v1:
   `agentInfo: { name: "dsh-attach", version: "..." }`.
 - `session/new`, `session/load`, `session/resume`, `session/list`,
   `session/set_mode`, `session/set_model`, `session/prompt`, and the
-  `session/cancel` notification.
+  `session/cancel` notification. `session/set_model` changes only that
+  Session; it never writes the default model.
 - `session/update` notifications stream `agent_message_chunk`,
   `agent_thought_chunk`, `tool_call`, `tool_call_update`,
   `current_mode_update`, and `session_info_update` for title changes.

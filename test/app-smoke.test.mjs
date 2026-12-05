@@ -48,6 +48,8 @@ class FakeClient extends EventEmitter {
     this.requestCalls = [];
     this.approvalOutcomes = [];
     this.sessionAllowRequests = [];
+    this.modelSelection = null;
+    this.defaultModel = null;
   }
   async request(method, params) {
     this.requests.push(method);
@@ -84,6 +86,18 @@ class FakeClient extends EventEmitter {
         };
       case 'commands.list':
         return { commands: [] };
+      case 'model.catalog':
+        return {
+          default: { provider: 'p', model: 'm' },
+          groups: [{ id: 'p', name: 'P', models: [{ id: 'm', name: 'M' }, { id: 'm2', name: 'M2' }] }],
+          capabilities: { sessionOnly: true, defaultWritable: true },
+        };
+      case 'session.selectModelOnly':
+        this.modelSelection = params;
+        return { selected: params, scope: 'session' };
+      case 'model.setDefault':
+        this.defaultModel = params;
+        return { selected: params, scope: 'default' };
       case 'subagent.list':
         return { supported: false, items: [] };
       case 'btw.ask':
@@ -360,6 +374,34 @@ test('the app starts, opens a session, and survives slash autocomplete', async (
     await wait(20);
     assert.equal(app.modals.has('jobs'), false, 'escape closes the jobs slot');
     assert.equal(app.jobsPanel, null);
+
+    app.editor.setText('/model p m2');
+    app.editor.handleInput('\r');
+    await wait(30);
+    assert.deepEqual(client.modelSelection, { provider: 'p', model: 'm2' });
+    assert.equal(app.state.model, 'm2');
+    assert.equal(client.defaultModel, null, 'session switch leaves the default alone');
+
+    app.editor.setText('/model default p m');
+    app.editor.handleInput('\r');
+    await wait(30);
+    assert.deepEqual(client.defaultModel, { provider: 'p', model: 'm' });
+    assert.equal(app.state.model, 'm2', 'default change leaves the session alone');
+
+    app.editor.setText('/model');
+    app.editor.handleInput('\r');
+    await wait(30);
+    assert.equal(app.modals.has('picker'), true, 'model picker is open');
+    const modelPanel = app.modals.get('picker').component.panel;
+    assert.equal(modelPanel.title, 'Session model');
+    modelPanel.handleInput('\t');
+    assert.equal(modelPanel.title, 'Default model · new sessions');
+    modelPanel.list.setSelectedIndex(1);
+    modelPanel.handleInput('\r');
+    await wait(30);
+    assert.deepEqual(client.defaultModel, { provider: 'p', model: 'm2' }, 'default scope sets the default');
+    assert.equal(app.state.model, 'm2', 'default scope leaves the session alone');
+    assert.equal(app.modals.has('picker'), false, 'default selection closes the picker');
 
     app.editor.setText('/status');
     app.editor.handleInput('\r');

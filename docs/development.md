@@ -94,7 +94,7 @@ Client notifications: `frame`, `session.error`, `approval`, `question`,
 | `session.archive` / `unarchive` / `pin` / `unpin` | Workspace lifecycle. |
 | `session.markRead` | Acknowledge the followed Session's latest completed turn. |
 | `session.presets` | Agent-preset roster. |
-| `session.selectModel` / `model.catalog` | Model route. |
+| `session.selectModelOnly` / `model.setDefault` / `model.catalog` | Session-only model, default model, catalog. `session.selectModel` remains the legacy combined route. |
 | `commands.list` / `execute` | Host slash commands. |
 | `btw.ask` | Detached side question; no tools, no session write. |
 | `skill.list` / `skill.get` | Skills. |

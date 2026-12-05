@@ -5,7 +5,7 @@ import test from 'node:test';
 import { expectRouteError, withAttachHost } from './helpers/attach-host.mjs';
 
 test('session lifecycle routes round-trip through the socket', async () => {
-  await withAttachHost(async ({ client, calls }) => {
+  await withAttachHost(async ({ client, calls, services }) => {
     const list = await client.request('session.list');
     assert.equal(list.items.length, 2);
     assert.deepEqual(list.items[0], {
@@ -122,8 +122,37 @@ test('session lifecycle routes round-trip through the socket', async () => {
     });
     await expectRouteError(client.request('session.selectModel', { provider: '', model: 'm' }), 'attach/bad-request');
 
+    const beforeDefault = calls.length;
+    const selectedOnly = await client.request('session.selectModelOnly', {
+      provider: 'p',
+      model: 'm',
+      reasoningEffort: 'high',
+    });
+    assert.deepEqual(selectedOnly, {
+      selected: { provider: 'p', model: 'm', reasoningEffort: 'high' },
+      scope: 'session',
+    });
+    assert.deepEqual(calls[beforeDefault], ['llm.resolveCallConfig', { provider: 'p', model: 'm', reasoningEffort: 'high' }]);
+    assert.deepEqual(calls[beforeDefault + 1], ['agent.model.select', { provider: 'p', model: 'm', reasoningEffort: 'high' }]);
+    assert.equal(calls.slice(beforeDefault).some(call => call[0] === 'agentDefaultModel.saveSelection'), false);
+
+    const beforeDefaultSet = calls.length;
+    const defaultSet = await client.request('model.setDefault', { provider: 'p', model: 'm' });
+    assert.deepEqual(defaultSet, { selected: { provider: 'p', model: 'm' }, scope: 'default' });
+    assert.deepEqual(calls[beforeDefaultSet + 1], ['agentDefaultModel.saveSelection', { provider: 'p', model: 'm' }]);
+    assert.equal(calls.slice(beforeDefaultSet).some(call => call[0] === 'agent.model.select'), false);
+
     const catalog = await client.request('model.catalog');
     assert.equal(catalog.groups[0].models[0].id, 'm');
+    assert.deepEqual(catalog.capabilities, { sessionOnly: true, defaultWritable: true });
+
+    const configEditor = services.configEditor;
+    delete services.configEditor;
+    await expectRouteError(
+      client.request('model.setDefault', { provider: 'p', model: 'm' }),
+      'model/default-unavailable',
+    );
+    services.configEditor = configEditor;
 
     const cancelled = await client.request('session.cancel');
     assert.deepEqual(cancelled, { accepted: true, cancelled: true });

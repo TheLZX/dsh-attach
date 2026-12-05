@@ -188,7 +188,15 @@ export function createHostFixture() {
     disposerThrows: false,
   };
 
-  const agent = { id: 's1', session: { id: 's1', header: { cwd: '/work' } } };
+  const agent = {
+    id: 's1',
+    session: { id: 's1', header: { cwd: '/work' } },
+    model: {
+      select(selection) {
+        calls.push(['agent.model.select', selection]);
+      },
+    },
+  };
   const liveAgents = new Map([['s1', agent]]);
 
   const controller = {
@@ -402,6 +410,18 @@ export function createHostFixture() {
 
   const services = {
     agents: { get: (sessionId) => liveAgents.get(String(sessionId)) },
+    llm: {
+      async resolveCallConfig(selection) {
+        calls.push(['llm.resolveCallConfig', selection]);
+        return selection;
+      },
+    },
+    agentDefaultModel: {
+      async saveSelection(selection) {
+        calls.push(['agentDefaultModel.saveSelection', selection]);
+      },
+    },
+    configEditor: {},
     commands,
     subagents,
     workspaceController,

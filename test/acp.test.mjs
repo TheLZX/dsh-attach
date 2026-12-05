@@ -177,7 +177,7 @@ function makeClient({
       case 'approval.allowSession':
       case 'question.cancel':
         return {};
-      case 'session.selectModel':
+      case 'session.selectModelOnly':
         return { selection: { provider: params.provider, model: params.model } };
       case 'commands.execute':
         return { executed: true };
@@ -379,7 +379,7 @@ test('session/new opens a dedicated client and returns modes and models', async 
     const sessionClient = io.sessions()[0];
     assert.deepEqual(
       sessionClient.requests.map((entry) => entry.method),
-      ['session.create', 'session.open', 'commands.execute', 'session.selectModel'],
+      ['session.create', 'session.open', 'commands.execute', 'session.selectModelOnly'],
     );
     assert.deepEqual(sessionClient.requests[0].params, { cwd: '/work' });
     assert.deepEqual(sessionClient.requests[3].params, { provider: 'q', model: 'm3' });
@@ -645,7 +645,7 @@ test('session/set_model selects the provider/model selection', async () => {
     }).result;
     assert.equal(response.error, undefined);
     assert.deepEqual(response.result, {});
-    const select = io.sessions()[0].requests.find((entry) => entry.method === 'session.selectModel');
+    const select = io.sessions()[0].requests.find((entry) => entry.method === 'session.selectModelOnly');
     assert.deepEqual(select.params, { provider: 'provider', model: 'model-with/slash' });
 
     const invalid = await io.call('session/set_model', { sessionId: 's1', modelId: 'nope' }).result;

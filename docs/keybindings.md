@@ -194,7 +194,7 @@ with `DSH_ATTACH_PREVIEW_EXIT_AFTER`; default stays open.
 | `/queue [text]` | Queue or open manager. |
 | `/find [text]` | Transcript search. |
 | `/history` | Older page. Alias: `/earlier`. |
-| `/model [provider model]` | Picker or direct switch. |
+| `/model [provider model]` | Session model: picker or direct switch. `/model default [provider model]` sets the new-session default; `Tab` in the picker toggles Session/Default. |
 | `/permission [mode]` | Picker or `read-only`/`workspace-write`/`danger-full-access`/`auto`. |
 | `/detail [compact|standard|verbose]` | Detail level. |
 | `/btw fork <question>` | Fork a side question directly to a full-tool subagent. |
