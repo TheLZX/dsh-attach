@@ -209,8 +209,6 @@ with `DSH_ATTACH_PREVIEW_EXIT_AFTER`; default stays open.
 | `/status` | Session/status details. |
 | `/quit` | Exit without stopping Host work. |
 
-Legacy hyphenated commands still work but are not listed in completion.
-
 ## Host commands
 
 Host `ctx.commands` entries are merged after local commands and execute inside

@@ -180,6 +180,7 @@ pnpm test:coverage
 pnpm lint
 pnpm check:syntax
 pnpm check:docs
+pnpm check:commands
 ```
 
 Node's built-in runner; no running Host required. Integration tests start an
@@ -191,6 +192,37 @@ sanitization, Herdr, jobs, clipboard, platform helpers, reconnect, and
 version consistency.
 
 Coverage gates: 70% lines, 65% branches/functions.
+
+## Local command surface
+
+`lib/client/local-commands.js` is the single source for local slash commands.
+Each `LOCAL_COMMAND_REGISTRY` entry carries `name`, `description`, `run`, and
+optionally `argumentHint`, `completion`, `passthrough`, and `subcommands`.
+
+- `executeLocalCommand` parses the first token, resolves a subcommand by name or
+  alias, and calls its `run(context, arg)`. Unknown subcommands of a grouped
+  command print the generated usage line; `passthrough: true` (`/goal` and
+  `/plan`) sends unknown text to the command's own parser instead.
+- A grouped command's `argumentHint` is generated from its subcommands by
+  `groupedArgumentHint`, so the slash list, usage line, and completion cannot
+  drift. Aliases stay hidden.
+- A subcommand (or a simple command) may declare a `completion` spec. Kinds are
+  resolved in `lib/client/command-catalog.js`: `session-id`, `preset-id`,
+  `job-id`, `subagent-id`, `skill-name`, `static`, `model`, `detail-level`,
+  `permission-preset`. `valuePrefix` is the text inserted before the selected
+  value and must start with the subcommand name.
+- Free-text commands (`/rewind`, `/queue`, `/find`, `/btw`, …) keep an explicit
+  hint and offer no argument completion.
+
+To add a command: add one registry entry with its `run`; add `subcommands` if it
+is grouped (each with `run`, and optional `argumentHint`, `aliases`,
+`completion`); then add one row to the local-command table in
+`docs/keybindings.md`.
+
+`test/command-surface.test.mjs` asserts hint/subcommand/completion/alias parity,
+and `scripts/check-commands.mjs` (run by `pnpm check:commands`) verifies the
+`docs/keybindings.md` table and the `/approvals` doc blocks against the
+registry.
 
 ## Local development
 
