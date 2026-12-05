@@ -113,11 +113,13 @@ test('reports state changes, refreshes resume per session and releases once', ()
   assert.deepEqual(reports[2].args.slice(-6), ['--agent-session-id', 's2', '--', 'dsh-attach', '-s', 's2']);
 
   assert.equal(reporter.reportTitle('  Fix\n the tests  '), true);
-  assert.equal(reporter.reportTitle('Fix the tests'), false);
-  assert.equal(reports.length, 4);
+  assert.equal(reporter.reportTitle('Fix the tests'), true, 'same title writes again so a lost spawn self-heals');
+  assert.equal(reports.length, 5);
   assert.ok(reports[3].args.includes('--title'));
   assert.ok(reports[3].args.includes('Fix the tests'));
   assert.ok(reports[3].args.includes('--display-agent'));
+  assert.ok(reports[4].args.includes('--title'));
+  assert.ok(reports[4].args.includes('Fix the tests'));
 
   assert.equal(reporter.release(), true);
   assert.equal(reporter.release(), false);
@@ -153,9 +155,7 @@ test('resync forgets dedupe so unchanged state reports again', () => {
   assert.equal(reports.length, 2, 'dropped duplicate plus forced report');
 
   assert.equal(reporter.reportTitle('Work'), true);
-  assert.equal(reporter.reportTitle('Work'), false);
-  reporter.resync();
-  assert.equal(reporter.reportTitle('Work'), true, 'resync forces a title write');
+  assert.equal(reporter.reportTitle('Work'), true, 'title writes are unconditional');
   assert.equal(reports.length, 4);
   assert.equal(reporter.resync(), true);
 });

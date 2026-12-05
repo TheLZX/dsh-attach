@@ -40,7 +40,10 @@ the subagent marker when the view is a subagent. Switching sessions reports
 the new session immediately — before the first snapshot frame lands — so the
 pane never keeps the previous session's title; a failed open clears the pane
 metadata entirely. After a reconnect the reporter resyncs, so unchanged state
-is written once more instead of being dropped by dedupe.
+is written once more instead of being dropped by dedupe. Title writes are
+unconditional (only the empty clear is deduped): a lost spawn — each write is
+killed after 1.5s — or an external clear heals on the next report instead of
+silencing every later write.
 
 
 
