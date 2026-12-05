@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import {
   executeLocalCommand,
+  LOCAL_COMMAND_REGISTRY,
   parseLocalCommand,
   parseNewSessionArgs,
   parseSessionArchiveArgs,
@@ -252,6 +253,23 @@ test('derives grouped usage from the registry hint', async () => {
     calls.length = 0;
     assert.equal(await executeLocalCommand(line, value), true, line);
     assert.deepEqual(calls, [['note', `usage: ${expected}`, 'warn']], line);
+  }
+});
+
+test('every declared subcommand alias dispatches like its canonical name', async () => {
+  const { value, calls } = context();
+  for (const entry of Object.values(LOCAL_COMMAND_REGISTRY)) {
+    for (const subcommand of Object.values(entry.subcommands ?? {})) {
+      for (const alias of subcommand.aliases ?? []) {
+        calls.length = 0;
+        await executeLocalCommand(`/${entry.name} ${subcommand.name}`, value);
+        const canonical = [...calls];
+        calls.length = 0;
+        await executeLocalCommand(`/${entry.name} ${alias}`, value);
+        assert.deepEqual(calls, canonical, `/${entry.name} ${alias} should behave like ${subcommand.name}`);
+        assert.ok(canonical.length > 0, `/${entry.name} ${subcommand.name} handled`);
+      }
+    }
   }
 });
 
