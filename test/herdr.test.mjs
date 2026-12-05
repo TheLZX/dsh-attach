@@ -137,3 +137,25 @@ test('counts running background jobs as working', () => {
   assert.equal(resolveHerdrState({ jobs: 1, blocked: true }), 'blocked');
   assert.equal(resolveHerdrState({ jobs: 1, forcedState: 'idle' }), 'idle');
 });
+
+test('resync forgets dedupe so unchanged state reports again', () => {
+  const reports = [];
+  const releases = [];
+  const reporter = new HerdrReporter(ENV, {
+    spawn: (bin, args) => { reports.push(args); return { on() {}, unref() {} }; },
+    spawnSync: (bin, args) => { releases.push(args); return {}; },
+  });
+
+  assert.equal(reporter.report('idle', { sessionId: 's1', resume: ['dsh-attach'] }), true);
+  assert.equal(reporter.report('idle', { sessionId: 's1', resume: ['dsh-attach'] }), false, 'dedupe drops repeats');
+  assert.equal(reporter.resync(), true);
+  assert.equal(reporter.report('idle', { sessionId: 's1', resume: ['dsh-attach'] }), true, 'resync forces a report');
+  assert.equal(reports.length, 2, 'dropped duplicate plus forced report');
+
+  assert.equal(reporter.reportTitle('Work'), true);
+  assert.equal(reporter.reportTitle('Work'), false);
+  reporter.resync();
+  assert.equal(reporter.reportTitle('Work'), true, 'resync forces a title write');
+  assert.equal(reports.length, 4);
+  assert.equal(reporter.resync(), true);
+});

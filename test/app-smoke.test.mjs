@@ -228,6 +228,20 @@ test('the app starts, opens a session, and survives slash autocomplete', async (
     const assistantRow = new AssistantRow('Read [x](https://example.com/x) and ![i](/tmp/i.png).');
     assistantRow.finalize();
     app.rows.push(assistantRow);
+
+    // Herdr reporting is best-effort; the pane fallback for an untitled
+    // session matches the header (short session id), and a failed open clears
+    // the previous session's pane metadata.
+    const metadata = [];
+    app.herdr = {
+      active: true,
+      resync() { metadata.push('resync'); return true; },
+      report(state, facts) { metadata.push(`report:${state}:${facts.sessionId}`); return true; },
+      reportTitle(title) { metadata.push(`title:${title}`); return true; },
+      release() { metadata.push('release'); return true; },
+    };
+    app.state.title = null;
+
     assert.ok(app.pendingQueuePanel, 'pending queue panel was built');
     assert.equal(app.queueManagerPanel, null);
 
@@ -263,6 +277,8 @@ test('the app starts, opens a session, and survives slash autocomplete', async (
     await wait(30);
     assert.equal(app.pendingImages.length, 0, 'a key-release event does not paste another image');
 
+    assert.ok(metadata.length === 0 || metadata.at(-1).startsWith('title:'), 'herdr stub is quiet before frames');
+    app.state.title = null;
     client.emit('frame', {
       sessionId: 's1',
       frame: {
@@ -284,12 +300,24 @@ test('the app starts, opens a session, and survives slash autocomplete', async (
       },
     });
     assert.equal(app.state.goal.phase, 'complete', 'snapshot goal wins over stale history');
+    assert.ok(metadata.some((entry) => entry === 'title:Snapshot title'), 'snapshot reports the real title');
+    assert.ok(metadata.some((entry) => entry === 'report:idle:s1'), 'snapshot reports the session state');
 
     client.emit('frame', {
       sessionId: 's1',
       frame: { type: 'event', event: { type: 'session/title', data: { title: 'Smoke session' } } },
     });
     assert.equal(app.state.title, 'Smoke session');
+    assert.ok(metadata.some((entry) => entry === 'title:Smoke session'), 'title events update the pane title');
+
+    app.state.title = null;
+    app.state.subagent = true;
+    client.emit('frame', {
+      sessionId: 's1',
+      frame: { type: 'event', event: { type: 'job/settled', data: { jobId: 'j1', status: 'completed', label: 'done' } } },
+    });
+    assert.ok(metadata.some((entry) => entry === 'title:↳ session ' + 's1'.slice(0, 12)), 'untitled subagent uses the header fallback with the arrow');
+    app.state.subagent = false;
     client.emit('frame', {
       sessionId: 's1',
       frame: {

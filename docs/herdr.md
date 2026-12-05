@@ -34,6 +34,16 @@ Do not store secrets in `HERDR_*`.
 
 ## Pane titles
 
+The pane title follows the session title. While a session has no title yet
+the pane shows the same short-session label the TUI header uses, prefixed with
+the subagent marker when the view is a subagent. Switching sessions reports
+the new session immediately — before the first snapshot frame lands — so the
+pane never keeps the previous session's title; a failed open clears the pane
+metadata entirely. After a reconnect the reporter resyncs, so unchanged state
+is written once more instead of being dropped by dedupe.
+
+
+
 Session title is reported as Herdr `title` and `display_agent`, so navigator and
 Agent sidebar rows show the session name. Default `agent` rows use
 `display_agent`; custom rows using `terminal_title` are unaffected.
