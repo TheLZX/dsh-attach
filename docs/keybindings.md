@@ -176,9 +176,12 @@ with `DSH_ATTACH_PREVIEW_EXIT_AFTER`; default stays open.
 | Command | Description |
 |---|---|
 | `/help` | Help. |
-| `/session [list|new [cwd] [--preset <id>]|resume [id]|rename <title>|fork [id]|archive [id] [--stop]|unarchive <id>|pin [id]|unpin [id]|presets|preset [id]|delete [id]]` | Session lifecycle. Shortcuts: `/new`, `/resume`, `/rename`. |
+| `/session [list|new [cwd] [--preset <id>]|resume [id]|rename <title>|fork [id]|archive [id] [--stop]|unarchive <id>|pin [id]|unpin [id]|presets|preset [id]|delete [id]]` | Session lifecycle. |
+| `/new [cwd] [--preset <id>]` | Create a session (shortcut for `/session new`). |
+| `/resume [id]` | Resume a session (shortcut for `/session resume`). |
 | `/reconnect` | Reconnect and reopen. |
 | `/subagent [list|continue [id] [text]|interrupt [id]|preview [count]|parent|peek]` | Subagent control. |
+| `/peek` | Toggle the bounded subagent peek. |
 | `/parent` | Parent session. |
 | `/desktop` | Raise DSH Desktop and select the current session through the bundled web client half. |
 | `/rewind [seq]` | Pick a user message and truncate the model-visible surface before it in place. |
