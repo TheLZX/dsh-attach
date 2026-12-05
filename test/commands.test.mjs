@@ -100,7 +100,8 @@ test('local command items expose grouped, resume and model argument completion',
   const sandbox = items.find((item) => item.name === 'sandbox');
   const model = items.find((item) => item.name === 'model');
   const permission = items.find((item) => item.name === 'permission');
-  for (const item of [session, subagent, image, job, skills, goal, plan, sandbox, model, permission]) {
+  const approvals = items.find((item) => item.name === 'approvals');
+  for (const item of [session, subagent, image, job, skills, goal, plan, sandbox, model, permission, approvals]) {
     assert.equal(typeof item.getArgumentCompletions, 'function');
   }
 
@@ -147,6 +148,16 @@ test('local command items expose grouped, resume and model argument completion',
   assert.deepEqual((await skills.getArgumentCompletions('')).map((entry) => entry.value), ['list', 'show ', 'run ']);
   const detail = items.find((item) => item.name === 'detail');
   assert.deepEqual((await detail.getArgumentCompletions('')).map((entry) => entry.value), ['compact', 'standard', 'verbose']);
+  assert.deepEqual((await approvals.getArgumentCompletions('')).map((entry) => entry.value), [
+    'status',
+    'on',
+    'off',
+    'add ',
+    'remove ',
+    'suggest',
+  ]);
+  assert.deepEqual((await approvals.getArgumentCompletions('o')).map((entry) => entry.value), ['on', 'off']);
+  assert.deepEqual((await approvals.getArgumentCompletions('rem')).map((entry) => entry.value), ['remove ']);
   assert.deepEqual(await subagent.getArgumentCompletions('continue chi'), [
     { value: 'continue child-a', label: 'continue Reviewer', description: 'continuable · running' },
     { value: 'continue child-b', label: 'continue Tester', description: 'one-shot · idle' },
@@ -280,6 +291,11 @@ test('the combined provider suggests slash commands and their arguments', async 
   const resumeText = '/session resume ';
   const resume = await provider.getSuggestions([resumeText], 0, resumeText.length, { signal });
   assert.ok(resume.items.some((item) => item.value === 'resume session-a'));
+
+  const approvalsText = '/approvals ';
+  const approvals = await provider.getSuggestions([approvalsText], 0, approvalsText.length, { signal });
+  assert.ok(approvals.items.some((item) => item.value === 'off'), 'approvals completes its own subcommands');
+  assert.ok(!approvals.items.some((item) => item.value === 'compact'), 'approvals does not reuse detail levels');
 
   const jobText = '/job output ';
   const job = await provider.getSuggestions([jobText], 0, jobText.length, { signal });
