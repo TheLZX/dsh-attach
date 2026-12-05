@@ -117,7 +117,9 @@ test('local command items expose grouped, resume and model argument completion',
     'unpin ',
     'presets',
     'preset ',
+    'delete ',
   ]);
+  assert.deepEqual((await session.getArgumentCompletions('delete ')).map((entry) => entry.value), []);
   assert.deepEqual(await session.getArgumentCompletions('resume fix'), [
     { value: 'resume session-a', label: 'resume Fix tests', description: '/work/a · session-' },
   ]);
@@ -158,6 +160,9 @@ test('local command items expose grouped, resume and model argument completion',
   ]);
   assert.deepEqual((await approvals.getArgumentCompletions('o')).map((entry) => entry.value), ['on', 'off']);
   assert.deepEqual((await approvals.getArgumentCompletions('rem')).map((entry) => entry.value), ['remove ']);
+  assert.deepEqual(await approvals.getArgumentCompletions('add'), [
+    { value: 'add ', label: 'add <json>', description: 'Append a rule from JSON' },
+  ]);
   assert.deepEqual(await subagent.getArgumentCompletions('continue chi'), [
     { value: 'continue child-a', label: 'continue Reviewer', description: 'continuable · running' },
     { value: 'continue child-b', label: 'continue Tester', description: 'one-shot · idle' },
@@ -177,6 +182,7 @@ test('local command items expose grouped, resume and model argument completion',
     'preview 1',
     'preview 2',
   ]);
+  assert.deepEqual(await subagent.getArgumentCompletions('stop child'), [], 'removed stop alias leaves no completion');
   assert.deepEqual((await job.getArgumentCompletions('output ')).map((entry) => entry.value), [
     'output job-a',
     'output job-b',
@@ -252,7 +258,7 @@ test('host commands merge after local commands without shadowing local names', (
   ]);
   assert.equal(merged.filter((item) => item.name === 'help').length, 1);
   assert.equal(merged.find((item) => item.name === 'compact').description, 'Compact context');
-  assert.equal(merged.find((item) => item.name === 'plan').argumentHint, '[status|enter [message]|exit]');
+  assert.equal(merged.find((item) => item.name === 'plan').argumentHint, '[status|enter [message]|exit|approve]');
 });
 
 test('skill names become slash commands unless a command already owns the name', () => {

@@ -201,7 +201,7 @@ with `DSH_ATTACH_PREVIEW_EXIT_AFTER`; default stays open.
 | `/btw fork <question>` | Fork a side question directly to a full-tool subagent. |
 | `/btw list` | Search btw history. |
 | `/btw <question>` | Side question; `f` starts a background fork with tools. |
-| `/approvals [on|off|add <json>|remove <id>|suggest]` | Inspect or edit auto-approval; advanced settings belong in `auto-approve.toml`. |
+| `/approvals [status|on|off|add <json>|remove <id>|suggest]` | Inspect or edit auto-approval; advanced settings belong in `auto-approve.toml`. |
 | `/sandbox [dirs|allow-dir <path>|revoke-dir <path>]` | List or change this session's runtime writable roots (requires Host `sandbox.roots`). |
 | `/status` | Session/status details. |
 | `/quit` | Exit without stopping Host work. |
