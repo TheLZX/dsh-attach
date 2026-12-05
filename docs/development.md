@@ -146,6 +146,7 @@ Changing the wire format requires a `PROTOCOL_VERSION` bump and both sides.
 | `lib/client/stdio-proxy.js` | Remote-only token-injecting stdin/stdout proxy. |
 | `lib/client/app.js` | TUI layout, events, commands, status. |
 | `lib/client/preview.js` | Read-only live preview renderer. |
+| `lib/client/local-commands.js` | Local command registry (handler + metadata) and dispatch. |
 | `lib/client/panels.js` | Approval/question/picker/job/info/btw panels. |
 | `lib/client/modals.js` | Named overlay registry. |
 | `lib/client/editor.js` | Stable-height composer/completion. |
@@ -153,7 +154,7 @@ Changing the wire format requires a `PROTOCOL_VERSION` bump and both sides.
 | `lib/client/turn-fold.js` | Turn summary and hidden-row document. |
 | `lib/client/live-activity.js` | Tool activity labels. |
 | `lib/client/detail-level.js` | Compact/standard/verbose model. |
-| `lib/client/command-catalog.js` / `local-commands.js` | Commands and completion. |
+| `lib/client/command-catalog.js` | Completion items derived from the registry. |
 | `lib/client/history-pagination.js` | Older-history cursors/anchoring. |
 | `lib/client/session-*.js` | Session rows/projections. |
 | `lib/client/subagent-*.js` | Picker, labels, capability text. |
