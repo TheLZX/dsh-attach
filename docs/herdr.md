@@ -43,7 +43,10 @@ metadata entirely. After a reconnect the reporter resyncs, so unchanged state
 is written once more instead of being dropped by dedupe. Title writes are
 unconditional (only the empty clear is deduped): a lost spawn — each write is
 killed after 1.5s — or an external clear heals on the next report instead of
-silencing every later write.
+silencing every later write. All writes run through one FIFO queue so the
+metadata command never races ahead of the `report-agent` that establishes the
+pane's agent record: without a record Herdr silently drops metadata (exit 0,
+no effect).
 
 
 

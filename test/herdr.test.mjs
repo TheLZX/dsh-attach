@@ -85,7 +85,9 @@ test('builds pane metadata arguments for the session title', () => {
   ]);
 });
 
-test('reports state changes, refreshes resume per session and releases once', () => {
+const flushQueue = () => new Promise((resolve) => setImmediate(resolve));
+
+test('reports state changes, refreshes resume per session and releases once', async () => {
   const reports = [];
   const releases = [];
   const reporter = new HerdrReporter(ENV, {
@@ -106,6 +108,7 @@ test('reports state changes, refreshes resume per session and releases once', ()
   assert.equal(reporter.report('blocked', { message: 'bash approval', sessionId: 's1' }), true);
   assert.equal(reporter.report('blocked', { message: 'bash approval', sessionId: 's1' }), false);
   assert.equal(reporter.report('idle', { sessionId: 's2', resume: ['dsh-attach', '-s', 's2'] }), true);
+  await new Promise((resolve) => setImmediate(resolve));
 
   assert.equal(reports.length, 3);
   assert.deepEqual(reports[0].args.slice(-6), ['--agent-session-id', 's1', '--', 'dsh-attach', '-s', 's1']);
@@ -114,6 +117,7 @@ test('reports state changes, refreshes resume per session and releases once', ()
 
   assert.equal(reporter.reportTitle('  Fix\n the tests  '), true);
   assert.equal(reporter.reportTitle('Fix the tests'), true, 'same title writes again so a lost spawn self-heals');
+  await flushQueue();
   assert.equal(reports.length, 5);
   assert.ok(reports[3].args.includes('--title'));
   assert.ok(reports[3].args.includes('Fix the tests'));
@@ -140,7 +144,7 @@ test('counts running background jobs as working', () => {
   assert.equal(resolveHerdrState({ jobs: 1, forcedState: 'idle' }), 'idle');
 });
 
-test('resync forgets dedupe so unchanged state reports again', () => {
+test('resync forgets dedupe so unchanged state reports again', async () => {
   const reports = [];
   const releases = [];
   const reporter = new HerdrReporter(ENV, {
@@ -152,10 +156,13 @@ test('resync forgets dedupe so unchanged state reports again', () => {
   assert.equal(reporter.report('idle', { sessionId: 's1', resume: ['dsh-attach'] }), false, 'dedupe drops repeats');
   assert.equal(reporter.resync(), true);
   assert.equal(reporter.report('idle', { sessionId: 's1', resume: ['dsh-attach'] }), true, 'resync forces a report');
+  await flushQueue();
   assert.equal(reports.length, 2, 'dropped duplicate plus forced report');
 
   assert.equal(reporter.reportTitle('Work'), true);
   assert.equal(reporter.reportTitle('Work'), true, 'title writes are unconditional');
+  await new Promise((resolve) => setImmediate(resolve));
+
   assert.equal(reports.length, 4);
   assert.equal(reporter.resync(), true);
 });
