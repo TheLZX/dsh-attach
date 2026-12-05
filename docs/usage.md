@@ -841,7 +841,10 @@ Signal/crash exits do not print it.
 
 After Host restart or a dropped connection, the client retries and reopens the
 session; `/reconnect` forces it. A durably interrupted last turn gets one
-continuation prompt with a stable request id. `DSH_ATTACH_AUTO_RESUME=0`
+continuation prompt with a stable request id — the same id for every terminal
+reconnecting to that turn, so only one resume is submitted. This arms on both
+a fresh `--reattach` after the restart and an in-place reconnect, and waits
+for the first snapshot however long it takes. `DSH_ATTACH_AUTO_RESUME=0`
 disables it. Pending approvals or questions from the old process may be lost.
 
 Remote mode is stricter and more forgiving at the same time:

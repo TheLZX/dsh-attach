@@ -759,6 +759,84 @@ test('continues and interrupts a subagent through commands and the picker', asyn
 });
 
 
+test('auto-resumes an interrupted turn on first attach and on reconnect', async () => {
+  const previous = process.env.DSH_ATTACH_NO_MOUSE;
+  process.env.DSH_ATTACH_NO_MOUSE = '1';
+  const terminal = { columns: 80, rows: 24 };
+  const tui = new FakeTui(terminal);
+  const client = new FakeClient();
+  client.request = async (method, params) => {
+    client.requests.push(method);
+    client.requestCalls.push({ method, params });
+    switch (method) {
+      case 'session.list':
+        return { items: [] };
+      case 'commands.list':
+        return { commands: [] };
+      case 'session.open':
+        return { sessionId: 's1' };
+      case 'session.prompt':
+        return { accepted: true };
+      default:
+        return {};
+    }
+  };
+  const app = new AttachApp(client, { session: 's1', logPath: 'off', terminal, tui });
+  const running = app.run();
+  try {
+    for (let attempt = 0; attempt < 100 && app.state.sessionId !== 's1'; attempt += 1) await wait(5);
+    assert.equal(app.state.sessionId, 's1');
+
+    // The Host restarted during a turn: the snapshot replays a synthetic
+    // turn/end with reason "interrupted".
+    client.emit('frame', {
+      sessionId: 's1',
+      frame: {
+        type: 'snapshot',
+        header: { cwd: '/tmp/work' },
+        projections: { values: {} },
+        records: [
+          { type: 'event', event: { type: 'turn/start', data: { turn: 3 } } },
+          { type: 'event', event: { type: 'turn/end', data: { turn: 3, reason: { kind: 'interrupted' } } } },
+        ],
+      },
+    });
+    await wait(80);
+    assert.equal(app.state.reason, 'interrupted');
+    const resume = client.requestCalls.find(
+      (call) => call.method === 'session.prompt' && call.params?.requestId === 'attach-resume-s1-3',
+    );
+    assert.ok(resume, 'first attach resumes the interrupted turn through the idempotency key');
+    assert.match(resume.params.text, /interrupted/iu);
+    assert.equal(resume.params.mode, 'queue');
+
+    // A second snapshot with the same interrupted turn must not resume again:
+    // the requestId is already spent.
+    client.emit('frame', {
+      sessionId: 's1',
+      frame: {
+        type: 'snapshot',
+        header: { cwd: '/tmp/work' },
+        projections: { values: {} },
+        records: [
+          { type: 'event', event: { type: 'turn/end', data: { turn: 3, reason: { kind: 'interrupted' } } } },
+        ],
+      },
+    });
+    await wait(80);
+    const resumes = client.requestCalls.filter(
+      (call) => call.params?.requestId === 'attach-resume-s1-3',
+    );
+    assert.equal(resumes.length, 1, 'the resume is one-shot per session turn');
+  } finally {
+    app.quit('test');
+    await running;
+    if (previous === undefined) delete process.env.DSH_ATTACH_NO_MOUSE;
+    else process.env.DSH_ATTACH_NO_MOUSE = previous;
+  }
+  assert.equal(tui.stopped, true);
+});
+
 test('retries reconnect after a failed attempt', async () => {
   const previous = process.env.DSH_ATTACH_NO_MOUSE;
   process.env.DSH_ATTACH_NO_MOUSE = '1';
