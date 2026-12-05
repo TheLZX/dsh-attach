@@ -8,7 +8,6 @@ import {
   mergeHostCommands,
   modelCompletions,
   presetCompletions,
-  resumeCompletions,
   sessionTargetCompletions,
   skillCommandItems,
   skillPickerItems,
@@ -101,7 +100,8 @@ test('local command items expose grouped, resume and model argument completion',
   const model = items.find((item) => item.name === 'model');
   const permission = items.find((item) => item.name === 'permission');
   const approvals = items.find((item) => item.name === 'approvals');
-  for (const item of [session, subagent, image, job, skills, goal, plan, sandbox, model, permission, approvals]) {
+  const resume = items.find((item) => item.name === 'resume');
+  for (const item of [session, subagent, image, job, skills, goal, plan, sandbox, model, permission, approvals, resume]) {
     assert.equal(typeof item.getArgumentCompletions, 'function');
   }
 
@@ -190,7 +190,8 @@ test('local command items expose grouped, resume and model argument completion',
   assert.deepEqual(await model.getArgumentCompletions('pro'), [
     { value: 'deepseek pro', label: 'deepseek/pro', description: 'Pro' },
   ]);
-  assert.deepEqual(await resumeCompletions(client, 'nothing'), []);
+  assert.deepEqual(await resume.getArgumentCompletions('nothing'), []);
+  assert.deepEqual((await resume.getArgumentCompletions('fix')).map((entry) => entry.value), ['session-a']);
   assert.deepEqual(await modelCompletions(client, 'nothing'), []);
   assert.deepEqual((await permission.getArgumentCompletions('')).map((entry) => entry.value), [
     'read-only',
