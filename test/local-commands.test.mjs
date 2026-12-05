@@ -158,16 +158,26 @@ test('dispatches local command handlers', async () => {
     ['/detail', ['detail', '']],
     ['/detail verbose', ['detail', 'verbose']],
     ['/btw where?', ['btw', 'where?']],
+    ['/approvals', ['approvals', '']],
     ['/approvals status', ['approvals', 'status']],
+    ['/approvals on', ['approvals', 'on']],
+    ['/approvals off', ['approvals', 'off']],
+    ['/approvals add {"id":"x"}', ['approvals', 'add {"id":"x"}']],
+    ['/approvals remove x', ['approvals', 'remove x']],
+    ['/approvals suggest', ['approvals', 'suggest']],
     ['/sandbox', ['sandbox', '']],
     ['/sandbox dirs', ['sandbox', '']],
+    ['/sandbox list', ['sandbox', '']],
     ['/sandbox allow-dir /tmp/work', ['sandbox', 'allow-dir /tmp/work']],
+    ['/sandbox allow /tmp/work', ['sandbox', 'allow-dir /tmp/work']],
     ['/sandbox revoke-dir /tmp/work', ['sandbox', 'revoke-dir /tmp/work']],
+    ['/sandbox revoke /tmp/work', ['sandbox', 'revoke-dir /tmp/work']],
     ['/sandbox allow-dir', ['note', 'usage: /sandbox allow-dir <path>', 'warn']],
     ['/sandbox revoke-dir', ['note', 'usage: /sandbox revoke-dir <path>', 'warn']],
     ['/sandbox nonsense', ['note', 'usage: /sandbox [dirs|allow-dir <path>|revoke-dir <path>]', 'warn']],
     ['/goal', ['goal', { kind: 'status' }]],
     ['/goal status', ['goal', { kind: 'status' }]],
+    ['/goal show', ['goal', { kind: 'status' }]],
     ['/goal pause', ['goal', { kind: 'pause' }]],
     ['/goal resume', ['goal', { kind: 'resume' }]],
     ['/goal clear', ['goal', { kind: 'clear' }]],
@@ -176,6 +186,7 @@ test('dispatches local command handlers', async () => {
     ['/goal edit', ['goal', { kind: 'edit', objective: '' }]],
     ['/goal create ship it', ['goal', { kind: 'create', objective: 'ship it' }]],
     ['/goal ship it', ['goal', { kind: 'create', objective: 'ship it' }]],
+    ['/goal set ship it', ['goal', { kind: 'create', objective: 'ship it' }]],
     ['/goal create', ['goal', { kind: 'usage', message: 'usage: /goal create <objective>' }]],
     ['/plan', ['plan', { kind: 'enter' }]],
     ['/plan enter', ['plan', { kind: 'enter' }]],
@@ -183,6 +194,7 @@ test('dispatches local command handlers', async () => {
     ['/plan off', ['plan', { kind: 'exit' }]],
     ['/plan exit', ['plan', { kind: 'exit' }]],
     ['/plan status', ['plan', { kind: 'status' }]],
+    ['/plan show', ['plan', { kind: 'status' }]],
     ['/plan approve', ['plan', { kind: 'approve' }]],
     ['/plan inspect the failing tests', ['plan', { kind: 'message', message: 'inspect the failing tests' }]],
     ['/plan edit the parser', ['plan', { kind: 'message', message: 'edit the parser' }]],
@@ -222,6 +234,24 @@ test('reports usage for commands with required arguments', async () => {
     assert.equal(calls.length, 1);
     assert.equal(calls[0][0], 'note');
     assert.match(calls[0][1], /^usage:/);
+  }
+});
+
+test('derives grouped usage from the registry hint', async () => {
+  const { value, calls } = context();
+  const cases = [
+    ['/image bad', '/image [paste|list|clear]'],
+    ['/job bad', '/job [list|output <id>|kill <id>]'],
+    ['/subagent stop child', '/subagent [list|continue [id] [text]|interrupt [id]|preview [count]|parent|peek]'],
+    ['/session bad', '/session [list|new [cwd] [--preset <id>]|resume [id]|rename <title>|fork [id]|archive [id] [--stop]|unarchive <id>|pin [id]|unpin [id]|presets|preset [id]|delete [id]]'],
+    ['/skills bad', '/skills [list|show <name>|run <name> [args...]]'],
+    ['/sandbox bad', '/sandbox [dirs|allow-dir <path>|revoke-dir <path>]'],
+    ['/approvals bad', '/approvals [status|on|off|add <json>|remove <id>|suggest]'],
+  ];
+  for (const [line, expected] of cases) {
+    calls.length = 0;
+    assert.equal(await executeLocalCommand(line, value), true, line);
+    assert.deepEqual(calls, [['note', `usage: ${expected}`, 'warn']], line);
   }
 });
 
