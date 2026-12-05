@@ -4,6 +4,7 @@ import test from 'node:test';
 
 import { stripTerminalSequences } from '@earendil-works/pi-tui';
 
+import { AssistantRow } from '../lib/client/transcript.js';
 import { AttachApp } from '../lib/client/app.js';
 import { normalizeInbox } from '../lib/client/inbox.js';
 
@@ -224,6 +225,9 @@ test('the app starts, opens a session, and survives slash autocomplete', async (
   try {
     for (let attempt = 0; attempt < 100 && app.state.sessionId !== 's1'; attempt += 1) await wait(5);
     assert.equal(app.state.sessionId, 's1');
+    const assistantRow = new AssistantRow('Read [x](https://example.com/x) and ![i](/tmp/i.png).');
+    assistantRow.finalize();
+    app.rows.push(assistantRow);
     assert.ok(app.pendingQueuePanel, 'pending queue panel was built');
     assert.equal(app.queueManagerPanel, null);
 
@@ -403,6 +407,21 @@ test('the app starts, opens a session, and survives slash autocomplete', async (
     assert.equal(app.state.model, 'm2', 'default scope leaves the session alone');
     assert.equal(app.modals.has('picker'), false, 'default selection closes the picker');
 
+    const copies = [];
+    app.writeClipboardText = async (text) => { copies.push(text); return true; };
+    app.editor.setText('/links');
+    app.editor.handleInput('\r');
+    await wait(30);
+    assert.equal(app.modals.has('picker'), true, 'links picker opens');
+    const linksPanel = app.modals.get('picker').component.panel;
+    assert.match(linksPanel.hint, /c copy/u);
+    linksPanel.handleInput('c');
+    await wait(20);
+    assert.deepEqual(copies, ['https://example.com/x'], 'c copies without closing');
+    assert.equal(app.modals.has('picker'), true, 'picker stays open after c');
+    linksPanel.handleInput('\r');
+    await wait(20);
+    assert.equal(app.modals.has('picker'), false, 'enter copies and closes');
     app.editor.setText('/status');
     app.editor.handleInput('\r');
     await wait(50);
