@@ -81,7 +81,7 @@ function fakeClient() {
 
 test('local commands expose grouped navigation', () => {
   const items = localCommandItems(fakeClient());
-  for (const name of ['session', 'subagent', 'parent', 'desktop', 'rewind', 'links', 'image', 'job', 'skills', 'todo', 'detail', 'approvals', 'sandbox', 'history', 'goal', 'plan']) {
+  for (const name of ['session', 'rename', 'subagent', 'parent', 'desktop', 'rewind', 'links', 'image', 'job', 'skills', 'todo', 'detail', 'approvals', 'sandbox', 'history', 'goal', 'plan']) {
     assert.ok(items.some((item) => item.name === name), name);
   }
   assert.equal(items.some((item) => item.name === 'job-output'), false, 'legacy aliases stay out of completion');
@@ -269,6 +269,9 @@ test('the combined provider suggests slash commands and their arguments', async 
   const commands = mergeHostCommands(localCommandItems(client), [{ name: 'compact', description: 'Compact context' }]);
   const provider = new CombinedAutocompleteProvider(commands, '/tmp');
   const signal = new AbortController().signal;
+
+  const rename = await provider.getSuggestions(['/ren'], 0, 4, { signal });
+  assert.ok(rename.items.some((item) => item.value === 'rename'), 'basic /rename is offered');
 
   const slash = await provider.getSuggestions(['/co'], 0, 3, { signal });
   assert.ok(slash.items.some((item) => item.value === 'compact'));
