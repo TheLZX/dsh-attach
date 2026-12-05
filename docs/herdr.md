@@ -46,7 +46,11 @@ killed after 1.5s — or an external clear heals on the next report instead of
 silencing every later write. All writes run through one FIFO queue so the
 metadata command never races ahead of the `report-agent` that establishes the
 pane's agent record: without a record Herdr silently drops metadata (exit 0,
-no effect).
+no effect). Herdr also revokes report
+authority per (pane, source) after a release, silently dropping later reports
+from the same source — so the reporter uses a per-process source
+(`dsh-attach-<pid>`): each TUI run re-arms its own authority, and a quit's
+release only revokes the dying process.
 
 
 

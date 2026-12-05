@@ -166,3 +166,23 @@ test('resync forgets dedupe so unchanged state reports again', async () => {
   assert.equal(reports.length, 4);
   assert.equal(reporter.resync(), true);
 });
+
+test('report and release carry a per-process source that re-arms after release', async () => {
+  const reports = [];
+  const releases = [];
+  const reporter = new HerdrReporter(ENV, {
+    spawn: (bin, args) => { reports.push(args); return { on() {}, unref() {} }; },
+    spawnSync: (bin, args) => { releases.push(args); return {}; },
+  });
+  const sourceOf = (args) => args[args.indexOf('--source') + 1];
+
+  assert.equal(reporter.report('idle', { sessionId: 's1' }), true);
+  await flushQueue();
+  assert.ok(reports.length > 0);
+  const source = sourceOf(reports[0]);
+  assert.match(source, /^dsh-attach-\d+$/u, 'source is unique per process');
+  for (const args of [...reports, ...releases]) {
+    assert.equal(sourceOf(args), source, 'one source for the whole process');
+  }
+  assert.notEqual(source, 'dsh-attach', 'a released shared source cannot block the next process');
+});
