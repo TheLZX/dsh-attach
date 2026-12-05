@@ -85,6 +85,17 @@ the CLI prints a warning when the Host changed a name. Tags also apply when
 that predates the `session.tags` route, only prints a warning and runs the
 prompt untagged.
 
+### Markdown references
+
+`/links` lists the structured references inside the loaded transcript's
+markdown — links, images, autolinks and reference definitions — with their
+raw targets, newest first. These are exactly the targets the rendered
+transcript can hide: an image shows only its alt text, and a link shows only
+its label while OSC 8 hyperlinks are enabled. `enter` copies the raw target;
+`o` opens web targets (`http(s)://`) in the browser and declines other
+schemes. Only assistant and user message bodies are scanned; tool results are
+not.
+
 ### Prompt and output files
 
 ```sh

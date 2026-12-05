@@ -182,7 +182,7 @@ with `DSH_ATTACH_PREVIEW_EXIT_AFTER`; default stays open.
 | `/parent` | Parent session. |
 | `/desktop` | Raise DSH Desktop and select the current session through the bundled web client half. |
 | `/rewind [seq]` | Pick a user message and truncate the model-visible surface before it in place. |
-| `/links` | Search transcript links; `enter` copies, `o` opens in the browser. |
+| `/links` | Markdown references in the loaded transcript: links, images, autolinks, reference definitions, with their raw targets. `enter` copies the target, `o` opens web links. |
 | `/image [paste|list|clear]` | Clipboard images. |
 | `/job [list|output <id>|kill <id>]` | Jobs. |
 | `/skills [list|show <name>|run <name> [args...]]` | Searchable skill picker, details, or explicit invocation. |
