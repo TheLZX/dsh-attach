@@ -832,7 +832,8 @@ Requires Host job routes and registry.
 Clean exit prints:
 
 ```text
-Reattach with: dsh-attach --reattach <session-id>
+Reattach with:
+  dsh-attach --reattach <session-id>
 ```
 
 Preserves profile, endpoint, theme; suppress with `DSH_ATTACH_NO_EXIT_HINT=1`.

@@ -1937,7 +1937,7 @@ test('remote alias shows a concise header and reattach hint', async () => {
     app.quit('command');
     await running;
     const hint = writes.join('');
-    assert.match(hint, /Reattach with: dsh-attach --remote win --reattach s1/u);
+    assert.match(hint, /Reattach with:\n  dsh-attach --remote win --reattach s1\n/u);
     assert.doesNotMatch(hint, /--ssh-opt/u);
     assert.doesNotMatch(hint, /--remote-bin/u);
   } finally {
