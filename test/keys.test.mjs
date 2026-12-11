@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { isCtrlKey, isDown, isUp, wheelDirection } from '../lib/client/keys.js';
+import { isCtrlKey, isDown, isLeft, isRight, isUp, wheelDirection } from '../lib/client/keys.js';
 
 test('recognizes raw and encoded Ctrl+letter forms', () => {
   assert.equal(isCtrlKey('\x0e', 'n'), true);
@@ -19,6 +19,18 @@ test('recognizes both arrow encodings', () => {
   assert.equal(isDown('\x1b[B'), true);
   assert.equal(isUp('\x1bOA'), true);
   assert.equal(isDown('\x1bOB'), true);
+  assert.equal(isUp('\x1b[B'), false);
+});
+
+test('recognizes Kitty-protocol arrow encodings', () => {
+  assert.equal(isUp('\x1b[1;1:1A'), true);
+  assert.equal(isDown('\x1b[1;1:1B'), true);
+  assert.equal(isDown('\x1b[1;1B'), true);
+  assert.equal(isLeft('\x1b[1;1:1D'), true);
+  assert.equal(isRight('\x1b[1;1:1C'), true);
+  // The protocol repeats the press as a release event; only the press moves.
+  assert.equal(isDown('\x1b[1;1:3B'), false);
+  assert.equal(isUp('\x1b[1;1:3A'), false);
   assert.equal(isUp('\x1b[B'), false);
 });
 
