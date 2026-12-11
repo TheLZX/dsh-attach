@@ -204,6 +204,7 @@ test('dispatches local command handlers', async () => {
     ['/parent', ['parent']],
     ['/resume abc', ['openSession', 'abc']],
     ['/resume', ['sessions']],
+    ['/sessions', ['sessions']],
     ['/new /tmp/work', ['newSession', '/tmp/work']],
     ['/rename Title', ['rename', 'Title']],
     ['/cancel', ['cancel']],
