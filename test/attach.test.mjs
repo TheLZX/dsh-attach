@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -292,6 +292,40 @@ async function withHost(fn) {
     await rm(home, { recursive: true, force: true });
   }
 }
+
+test('keeps a successor descriptor when another Host replaced the canonical file', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'dsh-attach-descriptor-'));
+  const host = await makeServer(home);
+  const endpoint = join(home, ENDPOINT_DIR, ENDPOINT_FILE);
+  const successor = {
+    ...host.descriptor,
+    pid: host.descriptor.pid + 1,
+    token: 'successor-token',
+    socketPath: '/tmp/successor.sock',
+  };
+  await writeFile(endpoint, `${JSON.stringify(successor, null, 2)}\n`, { mode: 0o600 });
+  try {
+    await host.server.stop();
+    assert.deepEqual(JSON.parse(await readFile(endpoint, 'utf8')), successor);
+    const leftovers = (await readdir(join(home, ENDPOINT_DIR))).filter((name) => name.includes('.remove'));
+    assert.deepEqual(leftovers, []);
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test('removes its own descriptor on stop', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'dsh-attach-descriptor-'));
+  const host = await makeServer(home);
+  const dir = join(home, ENDPOINT_DIR);
+  try {
+    await host.server.stop();
+    await assert.rejects(readFile(join(dir, ENDPOINT_FILE), 'utf8'), { code: 'ENOENT' });
+    assert.deepEqual(await readdir(dir), []);
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
 
 test('lists, opens, streams and prompts a session', async () => {
   await withHost(async ({ client, calls, push, agent }) => {
