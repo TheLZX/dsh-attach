@@ -35,6 +35,11 @@ function capture() {
   };
 }
 
+test('accepts the auto theme and rejects unknown ones', () => {
+  assert.equal(parsed(['--theme', 'auto']).theme, 'auto');
+  assert.equal(parsed([]).theme, 'light');
+  usageError(['--theme', 'sample'], /--theme must be/);
+});
 function baseResult(overrides = {}) {
   return {
     ok: true,
