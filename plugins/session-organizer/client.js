@@ -627,7 +627,7 @@ var PANEL_ID = "session-organizer";
 var NS = "session-organizer";
 var en = {
   "panel.label": "All sessions",
-  "shortcut.open": "Open all sessions",
+  "shortcut.open": "Toggle all sessions",
   "panel.title": "Sessions",
   "panel.searchPlaceholder": "Filter by title, tag, workspace or folder\u2026",
   "panel.showArchived": "Show archived",
@@ -688,7 +688,7 @@ var en = {
 };
 var zh = {
   "panel.label": "\u5168\u90E8\u4F1A\u8BDD",
-  "shortcut.open": "\u6253\u5F00\u5168\u90E8\u4F1A\u8BDD",
+  "shortcut.open": "\u5207\u6362\u5168\u90E8\u4F1A\u8BDD",
   "panel.title": "\u4F1A\u8BDD",
   "panel.searchPlaceholder": "\u6309\u6807\u9898\u3001\u6807\u7B7E\u3001\u5DE5\u4F5C\u533A\u6216\u76EE\u5F55\u8FC7\u6EE4\u2026",
   "panel.showArchived": "\u663E\u793A\u5DF2\u5F52\u6863",
@@ -1611,6 +1611,17 @@ function apply(ctx) {
   const openPanel = () => {
     ctx.layout.selectPanel(PANEL_ID);
   };
+  const boardSelected = () => {
+    try {
+      return ctx.layout?.panelInfo?.getSnapshot?.()?.activePanelId === PANEL_ID;
+    } catch {
+      return false;
+    }
+  };
+  const togglePanel = () => {
+    if (boardSelected()) ctx.layout.selectPanel(null);
+    else openPanel();
+  };
   ctx.effect(() => {
     try {
       if (typeof ctx.shortcuts?.register !== "function") return () => {
@@ -1626,7 +1637,7 @@ function apply(ctx) {
         },
         regions: ["page", "editable"],
         modals: [],
-        resolve: () => ({ status: "handled", run: openPanel })
+        resolve: () => ({ status: "handled", run: togglePanel })
       });
       return typeof dispose === "function" ? dispose : () => {
       };
@@ -1644,7 +1655,7 @@ function apply(ctx) {
       if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
       if (event.key !== ".") return;
       event.preventDefault();
-      openPanel();
+      togglePanel();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => {

@@ -4,7 +4,7 @@ A full-page **Sessions** panel for DSH. Sessions are the only entities: the page
 
 ## What it does
 
-- Adds an **All sessions** row to the sidebar (below Schedules). Press **Cmd+.** (**Ctrl+.** on Windows/Linux) anywhere to open it.
+- Adds an **All sessions** row to the sidebar (below Schedules). Press **Cmd+.** (**Ctrl+.** on Windows/Linux) anywhere to open it, and press it again to leave the board and return to the Conversation.
 - One toolbar: search, **Show archived**, a view switcher (**Board / Timeline / Tags / Workspace / Flat**), and the tag chips used as filters.
 - **Board** is the default entry: four columns — **Needs you**, **Active**, **Today**, **Earlier**. Columns scroll independently; a card opens its session. **Earlier** is summarized with a count and an **Open timeline** button instead of listing every old session.
 - A session whose own turn is idle but whose subagents still run counts in **Active**; its row and card show a `running/total` badge and a brand-colored dot.

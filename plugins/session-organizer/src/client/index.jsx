@@ -32,7 +32,7 @@ const NS = 'session-organizer';
 
 const en = {
   'panel.label': 'All sessions',
-  'shortcut.open': 'Open all sessions',
+  'shortcut.open': 'Toggle all sessions',
   'panel.title': 'Sessions',
   'panel.searchPlaceholder': 'Filter by title, tag, workspace or folder…',
   'panel.showArchived': 'Show archived',
@@ -94,7 +94,7 @@ const en = {
 
 const zh = {
   'panel.label': '全部会话',
-  'shortcut.open': '打开全部会话',
+  'shortcut.open': '切换全部会话',
   'panel.title': '会话',
   'panel.searchPlaceholder': '按标题、标签、工作区或目录过滤…',
   'panel.showArchived': '显示已归档',
@@ -961,6 +961,20 @@ export function apply(ctx) {
   }, SessionsPanel));
 
   const openPanel = () => { ctx.layout.selectPanel(PANEL_ID); };
+  /** True while the board is the selected central panel. */
+  const boardSelected = () => {
+    try {
+      return ctx.layout?.panelInfo?.getSnapshot?.()?.activePanelId === PANEL_ID;
+    } catch {
+      return false;
+    }
+  };
+  // `selectPanel(null)` returns to the Conversation, so the same key that opens
+  // the board also leaves it.
+  const togglePanel = () => {
+    if (boardSelected()) ctx.layout.selectPanel(null);
+    else openPanel();
+  };
   ctx.effect(() => {
     try {
       if (typeof ctx.shortcuts?.register !== 'function') return () => {};
@@ -975,7 +989,7 @@ export function apply(ctx) {
         },
         regions: ['page', 'editable'],
         modals: [],
-        resolve: () => ({ status: 'handled', run: openPanel }),
+        resolve: () => ({ status: 'handled', run: togglePanel }),
       });
       return typeof dispose === 'function' ? dispose : () => {};
     } catch (error) {
@@ -994,7 +1008,7 @@ export function apply(ctx) {
       if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
       if (event.key !== '.') return;
       event.preventDefault();
-      openPanel();
+      togglePanel();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => { window.removeEventListener('keydown', onKeyDown); };

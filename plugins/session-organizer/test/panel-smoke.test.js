@@ -17,12 +17,13 @@ const code = readFileSync(new URL('../client.js', import.meta.url), 'utf8');
 const noop = () => {};
 const Fragment = Symbol('Fragment');
 
-function loadPanel(snapshot, { initialState = {} } = {}) {
+function loadPanel(snapshot, { initialState = {}, activePanelId = null } = {}) {
   let captured;
+  const listeners = new Map();
   const fakeWindow = {
     __ModuleLoader__: { load(options) { captured = options; } },
-    addEventListener() {},
-    removeEventListener() {},
+    addEventListener(type, handler) { listeners.set(type, handler); },
+    removeEventListener(type) { listeners.delete(type); },
   };
   new Function('window', code)(fakeWindow);
   assert.ok(captured !== undefined, 'the bundle did not register a module');
@@ -50,9 +51,18 @@ function loadPanel(snapshot, { initialState = {} } = {}) {
   });
 
   const registrations = [];
+  /** Panel id currently selected in the fake layout store. */
+  const layoutState = { activePanelId };
+  const panelSelections = [];
+  let registeredShortcut;
   const ctx = {
     locale: { bind: () => key => key, register: () => () => {} },
-    shortcuts: { register: () => () => {} },
+    shortcuts: {
+      register(options) {
+        registeredShortcut = options;
+        return () => {};
+      },
+    },
     effect: fn => { fn(); },
     slots: {
       inject: (_name, callback) => { callback(); },
@@ -65,14 +75,26 @@ function loadPanel(snapshot, { initialState = {} } = {}) {
       archiveSession: async () => {},
       unarchiveSession: async () => {},
     },
-    layout: { selectPanel() {} },
+    layout: {
+      panelInfo: { getSnapshot: () => layoutState },
+      selectPanel(panelId) {
+        panelSelections.push(panelId);
+        layoutState.activePanelId = panelId;
+      },
+    },
   };
   exported.apply(ctx);
 
   const main = registrations.find(entry => entry.options.name === 'main');
   assert.ok(main !== undefined, 'no main panel registration');
   assert.equal(typeof main.component, 'function');
-  return main.component;
+  return {
+    component: main.component,
+    listeners,
+    layoutState,
+    panelSelections,
+    get shortcut() { return registeredShortcut; },
+  };
 }
 
 function walk(node, onNode) {
@@ -90,7 +112,7 @@ function walk(node, onNode) {
 }
 
 function renderPanel(snapshot, { list, statuses, workspaces }, options = {}) {
-  const Panel = loadPanel(snapshot, options);
+  const Panel = loadPanel(snapshot, options).component;
   const props = {
     t: key => key,
     useSessions: selector => selector(list),
@@ -261,4 +283,61 @@ test('the list view renders a tagged, agent-running row', () => {
   assert.ok(hasClass(classes, 'so-row'));
   assert.ok(hasClass(classes, 'so-tag'));
   assert.ok([...classes].some(value => value.split(/\s+/).includes('so-agentBadge') && value.includes('on')));
+});
+
+const primaryPeriod = {
+  key: '.', code: 'Period', metaKey: true, ctrlKey: false, altKey: false, shiftKey: false,
+  repeat: false, defaultPrevented: false, prevented: false,
+  preventDefault() { this.prevented = true; },
+};
+
+test('Cmd/Ctrl+. opens the board when the Conversation is showing, then leaves it', () => {
+  const { listeners, layoutState, panelSelections } = loadPanel(ready(), { activePanelId: null });
+  const onKeyDown = listeners.get('keydown');
+  assert.equal(typeof onKeyDown, 'function');
+
+  const openEvent = { ...primaryPeriod };
+  onKeyDown(openEvent);
+  assert.equal(openEvent.prevented, true, 'the shortcut must not reach the Web shell');
+  assert.deepEqual(panelSelections, ['session-organizer'], 'the first press selects the board');
+
+  const leaveEvent = { ...primaryPeriod };
+  onKeyDown(leaveEvent);
+  assert.equal(leaveEvent.prevented, true);
+  assert.deepEqual(panelSelections, ['session-organizer', null], 'the second press returns to the Conversation');
+  assert.equal(layoutState.activePanelId, null);
+});
+
+test('Ctrl+. leaves the board on Windows and Linux style keyboards', () => {
+  const { listeners, panelSelections } = loadPanel(ready(), { activePanelId: 'session-organizer' });
+  const leaveEvent = { ...primaryPeriod, metaKey: false, ctrlKey: true };
+  listeners.get('keydown')(leaveEvent);
+  assert.equal(leaveEvent.prevented, true);
+  assert.deepEqual(panelSelections, [null]);
+});
+
+test('the shortcut registry action toggles instead of only opening', () => {
+  const { shortcut, panelSelections } = loadPanel(ready(), { activePanelId: 'session-organizer' });
+  assert.ok(shortcut !== undefined, 'the shortcut was not registered');
+  const result = shortcut.resolve();
+  assert.equal(result.status, 'handled');
+  result.run();
+  assert.deepEqual(panelSelections, [null], 'the registry action leaves the board too');
+});
+
+test('other Ctrl/Cmd chords and repeats do not toggle the board', () => {
+  const { listeners, panelSelections } = loadPanel(ready(), { activePanelId: null });
+  const onKeyDown = listeners.get('keydown');
+  for (const event of [
+    { ...primaryPeriod, altKey: true },
+    { ...primaryPeriod, shiftKey: true },
+    { ...primaryPeriod, repeat: true },
+    { ...primaryPeriod, defaultPrevented: true },
+    { ...primaryPeriod, key: ',' },
+    { ...primaryPeriod, metaKey: false, ctrlKey: false },
+  ]) {
+    onKeyDown(event);
+    assert.equal(event.prevented, false);
+  }
+  assert.deepEqual(panelSelections, []);
 });
